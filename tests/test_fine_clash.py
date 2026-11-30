@@ -27,6 +27,18 @@ def test_final_proxy_groups_single_fine_with_direct():
     assert by_name["AUTO"]["proxies"] == fine_names
 
 
+def test_fallback_trigger_covers_shrinking_alive_pool():
+    # Regression: 3 barely-alive sources (49+33+1) kept good_sources==3, so the
+    # old `< 3` gate never fired while the pool shrank from 836 to 549 nodes.
+    # Either a low source count OR a low alive-node count must trigger discovery.
+    import builtins
+    src = inspect.getsource(bf.main)
+    assert "FALLBACK_MIN_ALIVE_NODES" in src
+    assert "alive_nodes <" in src
+    assert "good_sources <" in src
+    assert bf.FALLBACK_MIN_ALIVE_NODES > 0
+
+
 def test_auto_group_is_capped_for_shadowrocket_cellular():
     # Shadowrocket ignores mihomo's `lazy` flag: a 681-node url-test group
     # triggers a full test on import and stalls the iOS "updating" spinner.

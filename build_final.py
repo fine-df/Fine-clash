@@ -148,6 +148,11 @@ SHENZHEN_REJECT_ABOVE_MS = 800
 # sources on GitHub and persist them so the next runs keep a healthy pool.
 # This is the fix for the "all sources dead, nothing usable for days" outage.
 FALLBACK_MIN_GOOD_SOURCES = 3
+# A source count alone is a weak health signal: 3 barely-alive sources can
+# yield only ~80 usable nodes while the pool silently shrinks for days. Trigger
+# fallback when EITHER the source count OR the alive-node count drops below its
+# floor, so a shrinking pool is replenished instead of degrading unnoticed.
+FALLBACK_MIN_ALIVE_NODES = 120
 FALLBACK_MAX_SOURCES = 5
 FALLBACK_SOURCES_FILE = Path("data/fallback_sources.json")
 FALLBACK_QUERIES = [
@@ -898,10 +903,14 @@ def main():
         raise SystemExit(1)
     flat, alive_by_source = rank_nodes(flat)
     good_sources = sum(1 for v in alive_by_source.values() if v >= 1)
-    if good_sources < FALLBACK_MIN_GOOD_SOURCES:
+    alive_nodes = sum(alive_by_source.values())
+    need_fallback = (good_sources < FALLBACK_MIN_GOOD_SOURCES
+                     or alive_nodes < FALLBACK_MIN_ALIVE_NODES)
+    if need_fallback:
         token = os.environ.get("GITHUB_TOKEN", "")
-        print(f"fallback: only {good_sources} good source(s) "
-              f"(< {FALLBACK_MIN_GOOD_SOURCES}), discovering new sources")
+        print(f"fallback: {good_sources} good source(s), {alive_nodes} alive node(s) "
+              f"(floors {FALLBACK_MIN_GOOD_SOURCES}/{FALLBACK_MIN_ALIVE_NODES}), "
+              f"discovering new sources")
         new_sources = discover_fallback(token)
         if new_sources:
             save_fallback_sources(new_sources)

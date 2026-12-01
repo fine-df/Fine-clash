@@ -40,7 +40,6 @@ import requests
 import yaml
 
 OUT = Path("live_clash.yaml")
-CFG = Path("config.yaml")
 
 # ---- Free source catalog -----
 # 2026-11-21 SOURCE SWAP (round 3): strict per-node delay tests showed Au1rxx

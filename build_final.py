@@ -818,12 +818,14 @@ def discover_fallback(token, max_sources=FALLBACK_MAX_SOURCES):
     return found
 
 
-def build_proxy_groups(flat_names):
+def build_proxy_groups(flat_names, alive_count=None):
     fine_proxies = ["AUTO", "DIRECT"] + flat_names
-    # All nodes remain selectable in Fine; only the ranked head is put into the
-    # url-test group. Shadowrocket ignores `lazy`, so a 681-node AUTO group
-    # triggers a full-speed test on import and stalls the update on cellular.
-    auto_proxies = flat_names[:MAX_AUTOTEST_NODES]
+    # Fine keeps every node for manual selection; AUTO (hidden url-test) must
+    # contain ONLY server-probed-alive nodes. Padding AUTO with unprobed/dead
+    # nodes made clients auto-pick dead proxies despite a large node count.
+    # alive_count=None/0 (probe unavailable) degrades to the ranked head so
+    # AUTO is never empty. Shadowrocket ignores `lazy`, so cap the group too.
+    auto_proxies = flat_names[:min(alive_count or len(flat_names), MAX_AUTOTEST_NODES)]
     return [
         {
             "name": "Fine",
@@ -845,7 +847,7 @@ def build_proxy_groups(flat_names):
     ]
 
 
-def build_config(flat_nodes):
+def build_config(flat_nodes, alive_count=None):
     flat_names = [n["name"] for n in flat_nodes]
     rules = (LOCAL_IOT_DIRECT + WPS_DIRECT + PRIVATE_DIRECT
              + WECHAT_DIRECT + XIAOMI_DIRECT
@@ -865,7 +867,7 @@ def build_config(flat_nodes):
         "tcp-concurrent": True,
         "profile": {"store-selected": True},
         "proxies": flat_nodes,
-        "proxy-groups": build_proxy_groups(flat_names),
+        "proxy-groups": build_proxy_groups(flat_names, alive_count),
         "tun": {"enable": False, "stack": "system", "auto-route": False, "auto-detect-interface": False},
         "dns": {
             "enable": True,
@@ -918,7 +920,8 @@ def main():
             flat = collect_flat(srcs)
             if flat:
                 flat, alive_by_source = rank_nodes(flat)
-    config = build_config(flat)
+                alive_nodes = sum(alive_by_source.values())
+    config = build_config(flat, alive_nodes)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)
     now_version = int(datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))

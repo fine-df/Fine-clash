@@ -49,6 +49,19 @@ def test_auto_group_is_capped_for_shadowrocket_cellular():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
+def test_auto_group_contains_only_alive_nodes():
+    # AUTO must contain only server-probed-alive nodes, never unprobed/dead
+    # padding. When alive_count < cap, AUTO shrinks to exactly that count.
+    names = [f"n{i}" for i in range(200)]
+    groups = {g["name"]: g for g in bf.build_proxy_groups(names, alive_count=30)}
+    assert groups["AUTO"]["proxies"] == names[:30]
+    # Fine still exposes every node for manual selection.
+    assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
+    # alive_count above the cap is still bounded.
+    groups2 = {g["name"]: g for g in bf.build_proxy_groups(names, alive_count=500)}
+    assert len(groups2["AUTO"]["proxies"]) == bf.MAX_AUTOTEST_NODES
+
+
 def test_sticky_primary_is_pinned_as_default_selected():
     # The pool is intentionally ordered quality-first by fine_clash.py's sticky
     # ordering (previous connected node if still Shenzhen-quality, else freshest

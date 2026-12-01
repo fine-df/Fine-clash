@@ -49,6 +49,31 @@ def test_auto_group_is_capped_for_shadowrocket_cellular():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
+def test_rank_publishes_only_alive_nodes(monkeypatch):
+    # Only probed-alive nodes reach the published profile; dead/unprobed nodes
+    # must not inflate the pool. If nothing is alive, keep the full pool so the
+    # profile is never empty.
+    nodes = [
+        {"name": f"T-{i}", "type": "ss", "server": f"s{i}.x", "port": 443,
+         "cipher": "aes-256-gcm", "password": "p"}
+        for i in range(3)
+    ]
+    fps = [bf.fingerprint(n) for n in nodes]
+    monkeypatch.setattr(bf, "load_previous_nodes", lambda *a, **k: [])
+    monkeypatch.setattr(bf.shutil, "which", lambda name: "/fake/mihomo")
+    monkeypatch.setattr(bf, "SHENZHEN_ENABLED", False)
+    monkeypatch.setattr(bf, "probe_nodes",
+                        lambda *a, **k: {fps[0]: {"google": True}, fps[1]: {}, fps[2]: {}})
+    ranked, by_src = bf.rank_nodes(nodes)
+    assert [n["name"] for n in ranked] == ["T-0"]
+    assert sum(by_src.values()) == 1
+    # Zero alive -> full pool fallback (never publish empty).
+    monkeypatch.setattr(bf, "probe_nodes", lambda *a, **k: {})
+    ranked2, by_src2 = bf.rank_nodes(nodes)
+    assert len(ranked2) == 3
+    assert by_src2 == {}
+
+
 def test_auto_group_contains_only_alive_nodes():
     # AUTO must contain only server-probed-alive nodes, never unprobed/dead
     # padding. When alive_count < cap, AUTO shrinks to exactly that count.

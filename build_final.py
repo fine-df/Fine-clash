@@ -712,17 +712,19 @@ def rank_nodes(flat):
         cur = flat_by_fp.get(fingerprint(t[0]))
         if cur is not None:
             ranked_alive.append(cur)
-    picked_fps = {fingerprint(n) for n in ranked_alive}
-    rest = [n for n in flat if fingerprint(n) not in picked_fps]
-    ranked = ranked_alive + rest
     alive_by_source = {}
     for n in ranked_alive:
         sid = str(n.get("name", "")).split("-")[0]
         alive_by_source[sid] = alive_by_source.get(sid, 0) + 1
+    # Publish ONLY probed-alive nodes; unprobed/dead ones are the source of the
+    # "many nodes, few working" complaint. If the probe yields nothing alive
+    # (e.g. all sampled nodes dead), fall back to the full pool so the profile
+    # is never empty and the next run / fallback can recover.
+    ranked = ranked_alive if ranked_alive else flat
     print(f"rank_nodes: alive_ranked={len(ranked_alive)} "
           f"(previous={sum(1 for t in alive if t[1])}) "
           f"shenzhen_usable={sz_usable}/{len(shenzhen)} "
-          f"rest={len(rest)} total={len(ranked)} "
+          f"published={len(ranked)} "
           f"alive_by_source={alive_by_source}")
     return ranked, alive_by_source
 

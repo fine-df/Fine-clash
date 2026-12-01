@@ -101,10 +101,11 @@ def test_sticky_primary_is_pinned_as_default_selected():
 
 # ---- generator: ranking & publishing ----
 
-def test_rank_publishes_only_alive_nodes(monkeypatch):
-    # Only probed-alive nodes reach the published profile; dead/unprobed nodes
-    # must not inflate the pool. If nothing is alive, keep the full pool so the
-    # profile is never empty.
+def test_rank_publishes_full_pool_alive_first(monkeypatch):
+    # US-side probe proves US reachability, NOT China usability. Publishing only
+    # probed-alive nodes stripped the router down to 1 usable node in China.
+    # Full pool must be published, alive nodes ranked first so client url-test
+    # can pick what works locally.
     nodes = [
         {"name": f"T-{i}", "type": "ss", "server": f"s{i}.x", "port": 443,
          "cipher": "aes-256-gcm", "password": "p"}
@@ -115,11 +116,12 @@ def test_rank_publishes_only_alive_nodes(monkeypatch):
     monkeypatch.setattr(bf.shutil, "which", lambda name: "/fake/mihomo")
     monkeypatch.setattr(bf, "SHENZHEN_ENABLED", False)
     monkeypatch.setattr(bf, "probe_nodes",
-                        lambda *a, **k: {fps[0]: {"google": True}, fps[1]: {}, fps[2]: {}})
+                        lambda *a, **k: {fps[2]: {"google": True}, fps[0]: {}, fps[1]: {}})
     ranked, by_src = bf.rank_nodes(nodes)
-    assert [n["name"] for n in ranked] == ["T-0"]
+    # Alive node first, all three published (no dead-node filtering).
+    assert [n["name"] for n in ranked] == ["T-2", "T-0", "T-1"]
     assert sum(by_src.values()) == 1
-    # Zero alive -> full pool fallback (never publish empty).
+    # Zero alive -> still full pool.
     monkeypatch.setattr(bf, "probe_nodes", lambda *a, **k: {})
     ranked2, by_src2 = bf.rank_nodes(nodes)
     assert len(ranked2) == 3
@@ -135,6 +137,40 @@ def test_fallback_trigger_covers_shrinking_alive_pool():
     assert "alive_nodes <" in src
     assert "good_sources <" in src
     assert bf.FALLBACK_MIN_ALIVE_NODES > 0
+
+
+def test_pinned_share_sources_always_in_main_pool():
+    # Two share-link sources are pinned: always in the aggregation pool and
+    # never gated by fallback discovery.
+    src = inspect.getsource(bf.main)
+    assert "PINNED_SOURCES" in src
+    # fallback re-collect must also include them (no branch that drops them).
+    assert src.count("SOURCES + PINNED_SOURCES + load_fallback_sources()") == 2
+
+
+def test_parse_share_text_all_types():
+    import base64
+    vmess = base64.b64encode(b'{"v":"2","ps":"vm","add":"v.example","port":"443",'
+                             b'"id":"uuid-1","aid":"0","net":"ws","type":"none",'
+                             b'"host":"h.example","path":"/p","tls":"tls"}').decode()
+    links = "\n".join([
+        "ss://YWVzLTI1Ni1nY206cGFzc0BzLmV4YW1wbGU6NDQz#ss",
+        f"vmess://{vmess}",
+        "vless://u-1@v.example:443?security=tls&type=ws&path=%2Fv&sni=s.example#vl",
+        "trojan://pw@t.example:443?sni=t.example#tj",
+        "hysteria2://ignored@example.com:443#skip",  # unsupported type -> dropped
+    ])
+    txt = base64.b64encode(links.encode()).decode()  # whole-file base64 wrapper
+    nodes = bf.parse_share_text(txt)
+    types = {n["type"] for n in nodes}
+    assert types == {"ss", "vmess", "vless", "trojan"}
+    assert all(bf.valid_node(n) for n in nodes)
+    ss = next(n for n in nodes if n["type"] == "ss")
+    assert ss["server"] == "s.example" and ss["port"] == 443
+    assert ss["cipher"] == "aes-256-gcm" and ss["password"] == "pass"
+    vl = next(n for n in nodes if n["type"] == "vless")
+    assert vl["tls"] is True and vl["network"] == "ws"
+    assert vl["ws-opts"]["path"] == "/v"
 
 
 # ---- generator: full config ----

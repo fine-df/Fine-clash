@@ -22,6 +22,7 @@ Architecture (2026-10-24, fail-safe flat aggregation):
   no收费上游 (permanent red line).
 """
 from __future__ import annotations
+import base64
 import json
 import os
 import re
@@ -33,6 +34,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from urllib.parse import unquote, urlsplit, parse_qs
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -64,6 +66,15 @@ SOURCES = [
     {"id": "freesub-all", "url": "https://raw.githubusercontent.com/OgdenThomas/freesub/main/output/clash.yaml", "prefix": "FS-", "take": 1000},
     {"id": "kooker-all", "url": "https://raw.githubusercontent.com/kooker/FreeSubsCheck/main/all.yaml", "prefix": "KA-", "take": 200},
     {"id": "kooker-mihomo", "url": "https://raw.githubusercontent.com/kooker/FreeSubsCheck/main/mihomo.yaml", "prefix": "KM-", "take": 200},
+]
+
+# Pinned share-link sources: always aggregated, never touched by fallback
+# discovery/gating. Content is base64-wrapped plain share links (ss/vmess/vless/
+# trojan), not YAML, so they go through parse_share_text() before the common
+# sanitize/dedup pipeline. "不受规则影响" = fixed membership + same publish rules.
+PINNED_SOURCES = [
+    {"id": "ttvg-freev2", "url": "https://tt.vg/freev2", "prefix": "TT-", "take": 200, "format": "share"},
+    {"id": "free18-v2ray", "url": "https://raw.githubusercontent.com/free18/v2ray/refs/heads/main/v.txt", "prefix": "F8-", "take": 600, "format": "share"},
 ]
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
@@ -203,19 +214,156 @@ SUBSCRIPTION_CDN_DIRECT = ["DOMAIN-SUFFIX,jsdelivr.net,DIRECT","DOMAIN-SUFFIX,gi
 UA = "Fine-clash-builder/1.0 (+https://github.com/fine-df/Fine-clash)"
 
 
-def fetch_yaml(url, timeout=30, retries=2):
+def fetch_text(url, timeout=30, retries=2):
     ctx = ssl.create_default_context()
     for attempt in range(retries + 1):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-                text = r.read().decode("utf-8", "replace")
-            return yaml.safe_load(text) or {}
+                return r.read().decode("utf-8", "replace")
         except Exception as e:
             if attempt == retries:
-                print(f"fetch_yaml WARN: failed {url}: {e}")
+                print(f"fetch WARN: failed {url}: {e}")
                 return None
     return None
+
+
+def fetch_yaml(url, timeout=30, retries=2):
+    text = fetch_text(url, timeout, retries)
+    if text is None:
+        return None
+    try:
+        return yaml.safe_load(text) or {}
+    except Exception:
+        return None
+
+
+def _b64(s):
+    """Decode base64 with optional URL-safe alphabet / missing padding."""
+    s = s.strip()
+    pad = "=" * (-len(s) % 4)
+    for decode in (base64.b64decode, base64.urlsafe_b64decode):
+        try:
+            return decode(s + pad).decode("utf-8", "replace")
+        except Exception:
+            continue
+    return ""
+
+
+def _parse_ss(link):
+    body = link[5:]
+    name = ""
+    if "#" in body:
+        body, name = body.split("#", 1)
+        name = unquote(name)
+    if "@" in body:
+        cred, hostport = body.rsplit("@", 1)
+        cred = _b64(cred)  # ss://base64(cipher:pass)@server:port
+    else:
+        cred, hostport = _b64(body).rsplit("@", 1)  # ss://base64(cipher:pass@server:port)
+    if ":" not in cred:
+        return None
+    cipher, password = cred.split(":", 1)
+    server, port = hostport.rsplit(":", 1)
+    port = int(re.sub(r"\D", "", port.split("/")[0]) or 0)
+    return {"name": name, "type": "ss", "server": server, "port": port,
+            "cipher": cipher, "password": password}
+
+
+def _parse_vmess(link):
+    try:
+        o = json.loads(_b64(link[8:]))
+    except Exception:
+        return None
+    return {
+        "name": o.get("ps", ""), "type": "vmess", "server": o.get("add", ""),
+        "port": int(o.get("port", 0) or 0), "uuid": o.get("id", ""),
+        "alterId": int(o.get("aid", 0) or 0), "cipher": o.get("scy", "auto"),
+        "network": str(o.get("net", "tcp") or "tcp").lower(),
+        "tls": str(o.get("tls", "")).lower() == "tls",
+        "servername": o.get("sni", ""),
+        "ws-opts": {"path": o.get("path", "/"), "headers": {"Host": o.get("host", "")}},
+        "grpc-opts": {"grpc-service-name": o.get("path", "")},
+    }
+
+
+def _parse_vless(link):
+    body = link[7:]
+    name = ""
+    if "#" in body:
+        body, name = body.split("#", 1)
+        name = unquote(name)
+    cred, hostport = body.split("@", 1)
+    hostport, _, query = hostport.partition("?")
+    server, port = hostport.rsplit(":", 1)
+    q = parse_qs(query)
+    g = lambda k, d="": (q.get(k) or [d])[0]
+    node = {"name": name, "type": "vless", "server": server,
+            "port": int(port), "uuid": unquote(cred),
+            "network": g("type", "tcp") or "tcp"}
+    if g("security") in ("tls", "reality"):
+        node["tls"] = True
+    if g("flow"):
+        node["flow"] = g("flow")
+    if g("sni"):
+        node["servername"] = g("sni")
+    if g("security") == "reality" and g("pbk"):
+        node["reality-opts"] = {"public-key": g("pbk"), "short-id": g("sid")}
+        node["servername"] = g("sni") or g("host")
+    if node["network"] == "ws":
+        node["ws-opts"] = {"path": g("path", "/"), "headers": {"Host": g("host")}}
+    elif node["network"] == "grpc":
+        node["grpc-opts"] = {"grpc-service-name": g("serviceName")}
+    return node
+
+
+def _parse_trojan(link):
+    body = link[8:]
+    name = ""
+    if "#" in body:
+        body, name = body.split("#", 1)
+        name = unquote(name)
+    pwd, hostport = body.split("@", 1)
+    hostport, _, query = hostport.partition("?")
+    server, port = hostport.rsplit(":", 1)
+    q = parse_qs(query)
+    g = lambda k, d="": (q.get(k) or [d])[0]
+    node = {"name": name, "type": "trojan", "server": server,
+            "port": int(port), "password": unquote(pwd), "tls": True,
+            "network": g("type", "tcp") or "tcp",
+            "servername": g("sni") or g("host")}
+    if node["network"] == "ws":
+        node["ws-opts"] = {"path": g("path", "/"), "headers": {"Host": g("host")}}
+    elif node["network"] == "grpc":
+        node["grpc-opts"] = {"grpc-service-name": g("serviceName")}
+    return node
+
+
+def parse_share_text(text):
+    """Parse base64-wrapped or plain ss/vmess/vless/trojan share links."""
+    if not text:
+        return []
+    raw = text.strip()
+    if "://" not in raw:
+        raw = _b64(raw)  # whole file is one base64 blob
+    out = []
+    parsers = {"ss": _parse_ss, "vmess": _parse_vmess,
+               "vless": _parse_vless, "trojan": _parse_trojan}
+    for line in raw.splitlines():
+        line = line.strip()
+        if "://" not in line:
+            continue
+        scheme = line.split("://", 1)[0].lower()
+        fn = parsers.get(scheme)
+        if not fn:
+            continue
+        try:
+            node = fn(line)
+            if node and valid_node(node):
+                out.append(node)
+        except Exception:
+            continue
+    return out
 
 
 def fingerprint(n):
@@ -285,16 +433,17 @@ def sanitize_node(node):
 def collect_flat(srcs=None):
     """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients."""
     if srcs is None:
-        srcs = SOURCES
+        srcs = SOURCES + PINNED_SOURCES
     flat = []
     seen = set()
     for src in srcs:
-        doc = fetch_yaml(src["url"])
-        if not doc:
+        if src.get("format") == "share":
+            nodes = parse_share_text(fetch_text(src["url"]))
+        else:
+            doc = fetch_yaml(src["url"])
+            nodes = (doc.get("proxies") or []) if doc else []
+        if not nodes or not isinstance(nodes, list):
             print(f"collect_flat: source {src['id']} unavailable, skipped")
-            continue
-        nodes = doc.get("proxies") or []
-        if not isinstance(nodes, list):
             continue
         taken = 0
         for n in nodes:
@@ -715,15 +864,18 @@ def rank_nodes(flat):
     for n in ranked_alive:
         sid = str(n.get("name", "")).split("-")[0]
         alive_by_source[sid] = alive_by_source.get(sid, 0) + 1
-    # Publish ONLY probed-alive nodes; unprobed/dead ones are the source of the
-    # "many nodes, few working" complaint. If the probe yields nothing alive
-    # (e.g. all sampled nodes dead), fall back to the full pool so the profile
-    # is never empty and the next run / fallback can recover.
-    ranked = ranked_alive if ranked_alive else flat
+    # Revert (2026-12-01): publishing ONLY the US-side probed-alive nodes left
+    # the router with 1 usable node in China. The US probe proves US reachability,
+    # NOT China usability; filtering on it stripped the client url-test's pool.
+    # Publish the FULL pool again with probed-alive nodes ranked first, so the
+    # client-side url-test (AUTO) can select what actually works from China.
+    picked_fps = {fingerprint(n) for n in ranked_alive}
+    rest = [n for n in flat if fingerprint(n) not in picked_fps]
+    ranked = ranked_alive + rest
     print(f"rank_nodes: alive_ranked={len(ranked_alive)} "
           f"(previous={sum(1 for t in alive if t[1])}) "
           f"shenzhen_usable={sz_usable}/{len(shenzhen)} "
-          f"published={len(ranked)} "
+          f"rest={len(rest)} total={len(ranked)} "
           f"alive_by_source={alive_by_source}")
     return ranked, alive_by_source
 
@@ -898,7 +1050,7 @@ def build_config(flat_nodes, alive_count=None):
 def main():
     if len(sys.argv) > 1:
         print(f"build_final.py: ignoring legacy arg {sys.argv[1]!r} (no longer used)")
-    srcs = SOURCES + load_fallback_sources()
+    srcs = SOURCES + PINNED_SOURCES + load_fallback_sources()
     flat = collect_flat(srcs)
     if not flat:
         print("FATAL: no usable free nodes aggregated from any source; "
@@ -917,7 +1069,7 @@ def main():
         new_sources = discover_fallback(token)
         if new_sources:
             save_fallback_sources(new_sources)
-            srcs = SOURCES + load_fallback_sources()
+            srcs = SOURCES + PINNED_SOURCES + load_fallback_sources()
             flat = collect_flat(srcs)
             if flat:
                 flat, alive_by_source = rank_nodes(flat)

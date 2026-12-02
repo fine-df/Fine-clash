@@ -12,12 +12,10 @@ Architecture (2026-10-24, fail-safe flat aggregation):
     * Shadowrocket's Clash parser is partial and does not reliably consume
       `proxy-providers:` / `use:` — risking the one currently-working end.
   A flat list is universally parseable, so all four ends stay alive.
-- "Always live" is achieved by (a) aggregating MANY nodes from MULTIPLE free
-  sources (diversity => some always survive), and (b) the CI rebuilding this file
-  on a schedule (every few hours) so the embedded snapshot never freezes. The
-  previous failure (frozen pool) came from a China-network publish gate that the
-  US runner could not satisfy; that gate is gone, so the profile now regenerates
-  continuously. Clients still url-test locally (AUTO group) to pick the fastest.
+- "Always live" is achieved by aggregating MANY nodes from MULTIPLE free
+  sources (diversity => some always survive), and by CI rebuilding this file
+  on a schedule (every few hours) so the embedded snapshot never freezes.
+  Clients still url-test locally (AUTO group) to pick the fastest.
 - Free-only: sources MUST be public free aggregators. No paid airports, no Bitz,
   no收费上游 (permanent red line).
 """
@@ -31,31 +29,21 @@ from pathlib import Path
 import yaml
 
 OUT = Path("live_clash.yaml")
-CFG = Path("config.yaml")
 
 # ---- Free source catalog -----
-# 2026-11-21 SOURCE SWAP (round 3): strict per-node delay tests showed Au1rxx
-# verified shards decayed to ~10/2553 live, and an earlier 89-alive snapshot
-# fell to 18 after 25 minutes. Replaced with live-tested public free sources:
-#   - yy1588133/proxy-pool: 1183 nodes; 252 alive at probe, 182 still alive
-#     22 minutes later (72% retention) -- by far the best pool tested.
-#   - OgdenThomas/freesub and kooker/FreeSubsCheck: small actively-refreshed
-#     YAML pools kept as diversity backup.
-# 2026-11-21 ROLLBACK (round 4): round 3 added http/socks5 and let yypool's
-# mihomo-private fields (x-toolall-mihomo, xhttp-opts, packet-encoding, ...)
-# and non-standard networks (xhttp/httpupgrade/http) into the flat proxies.
-# Shadowrocket (iOS) has a partial Clash parser and stopped being able to
-# update/parse the profile. Roll back to the exact shape that worked for a
-# month: 4 standard types + a strict per-type field whitelist + standard
-# networks only. hysteria/wireguard/anytls/xhttp/httpupgrade stay excluded.
-# The builder runs on a US GitHub Actions runner where raw.githubusercontent.com
-# is directly reachable; jsDelivr is only for CLIENT-side pull of the final file.
+# 2026-12-02 SOURCE SWAP: the old yypool/freesub pools had only one usable node
+# on the user's link. Replaced with six actively-updated public free repos,
+# selected by recent push activity, pool size and four-type compatibility.
+# No detector is shipped: CI only aggregates these static sources. Only four
+# standard types + standard networks are kept for Shadowrocket.
 # Each entry: id, url, prefix (avoid name collisions), take (max per source).
 SOURCES = [
-    {"id": "yypool-main", "url": "https://raw.githubusercontent.com/yy1588133/proxy-pool/main/clash.yaml", "prefix": "YP-", "take": 2000},
-    {"id": "freesub-all", "url": "https://raw.githubusercontent.com/OgdenThomas/freesub/main/output/clash.yaml", "prefix": "FS-", "take": 1000},
-    {"id": "kooker-all", "url": "https://raw.githubusercontent.com/kooker/FreeSubsCheck/main/all.yaml", "prefix": "KA-", "take": 200},
-    {"id": "kooker-mihomo", "url": "https://raw.githubusercontent.com/kooker/FreeSubsCheck/main/mihomo.yaml", "prefix": "KM-", "take": 200},
+    {"id": "au-main", "url": "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "AU-", "take": 800},
+    {"id": "share-daily", "url": "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml", "prefix": "SD-", "take": 600},
+    {"id": "dsh-vpn", "url": "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml", "prefix": "DS-", "take": 600},
+    {"id": "freeharbor", "url": "https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/clients/clash.yaml", "prefix": "FH-", "take": 300},
+    {"id": "free-vpn-lz", "url": "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "LZ-", "take": 400},
+    {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
@@ -78,6 +66,15 @@ ALLOWED_REALITY_FIELDS = {"public-key", "short-id"}
 ALLOWED_GRPC_FIELDS = {"grpc-service-name", "grpc-mode"}
 HEALTH_URL = "https://www.google.com/generate_204"
 
+# Client-side url-test budget. Shadowrocket (Surge core) does not honour mihomo's
+# `lazy` flag and, on cellular, testing hundreds of nodes at once hangs the
+# "updating" spinner. Cap the url-test group so every 4 clients stay responsive.
+MAX_AUTOTEST_NODES = 96
+# Usable nodes are scattered through each upstream list, not clustered at the
+# top. Emit an even sample of every source first, interleaved across sources,
+# so the AUTO budget covers the full pool deterministically without probing.
+SAMPLE_HEAD_NODES = 20
+
 # Junk / decoy / placeholder node names from free aggregators (not real proxies).
 JUNK_RE = re.compile(
     r"(防范|渗透|测试|占位|无效|过期|dead|expired|机场|订阅|示例|demo|fake|"
@@ -89,7 +86,6 @@ CN_RE = re.compile(r"(🇨🇳|中国|cn[-_])", re.IGNORECASE)
 
 VIDEO_DOMAINS = ["youtube.com","youtu.be","ytimg.com","googlevideo.com","netflix.com","nflxvideo.net","nflximg.net","twitch.tv","ttvnw.net","vimeo.com"]
 STORE_DOMAINS = ["play.google.com","googleplay.com","dl.google.com","gvt1.com","gvt2.com","microsoft.com","microsoftstore.com","apps.microsoft.com","steampowered.com","steamcommunity.com"]
-OZON_DIRECT = ["DOMAIN-SUFFIX,ozon.ru,DIRECT","DOMAIN-SUFFIX,ozon.com,DIRECT","DOMAIN-SUFFIX,ozonusercontent.com,DIRECT","DOMAIN-SUFFIX,ozoncdn.ru,DIRECT","DOMAIN-SUFFIX,ozoncdn.com,DIRECT","DOMAIN-SUFFIX,o3.ru,DIRECT","DOMAIN-SUFFIX,ozone.ru,DIRECT","DOMAIN-SUFFIX,ozonpartners.ru,DIRECT","DOMAIN-SUFFIX,ozon.tech,DIRECT","DOMAIN-SUFFIX,ozon.by,DIRECT","DOMAIN-SUFFIX,ozon.kz,DIRECT"]
 WECHAT_DIRECT = ["DOMAIN-SUFFIX,weixin.qq.com,DIRECT","DOMAIN-SUFFIX,wx.qq.com,DIRECT","DOMAIN-SUFFIX,wechat.com,DIRECT","DOMAIN-SUFFIX,qpic.cn,DIRECT","DOMAIN-SUFFIX,qlogo.cn,DIRECT","DOMAIN-SUFFIX,gtimg.cn,DIRECT","DOMAIN-SUFFIX,gtimg.com,DIRECT","DOMAIN-SUFFIX,qq.com,DIRECT","DOMAIN-SUFFIX,tenpay.com,DIRECT","DOMAIN-SUFFIX,wechatpay.cn,DIRECT","DOMAIN-SUFFIX,tencent.com,DIRECT","DOMAIN-SUFFIX,tencent-cloud.com,DIRECT","DOMAIN-SUFFIX,myqcloud.com,DIRECT","DOMAIN-SUFFIX,tencentcos.cn,DIRECT"]
 WPS_DIRECT = ["DOMAIN-SUFFIX,wps.cn,DIRECT","DOMAIN-SUFFIX,wps.com,DIRECT","DOMAIN-SUFFIX,kdocs.cn,DIRECT","DOMAIN-SUFFIX,kdocs.com,DIRECT","DOMAIN-SUFFIX,kingsoft.com,DIRECT"]
 XIAOMI_DIRECT = ["DOMAIN-SUFFIX,mi.com,DIRECT","DOMAIN-SUFFIX,xiaomi.com,DIRECT","DOMAIN-SUFFIX,miwifi.com,DIRECT","DOMAIN-SUFFIX,miui.com,DIRECT","DOMAIN-SUFFIX,mijia.com,DIRECT","DOMAIN-SUFFIX,xiaomi.cn,DIRECT"]
@@ -146,13 +142,12 @@ def valid_node(n):
 def clean_name(prefix, node):
     """Build a short ASCII-only proxy name. Au1rxx names (36332, pure ASCII)
     worked on Shadowrocket for a month; yypool names carry emoji/CJK/#/[] and
-    Shadowrocket fails to update. Name = prefix + type + server + md5(original)
+    Shadowrocket fails to update. Name = prefix + type + server + md5(fingerprint)
     so it is unique, stable and contains no non-ASCII characters."""
     import hashlib
-    raw = str(node.get("name", ""))
     srv = re.sub(r"[^A-Za-z0-9]", "", str(node.get("server", "")))[:24]
     tag = str(node.get("type", "p"))[:6]
-    h = hashlib.md5(raw.encode("utf-8", "replace")).hexdigest()[:8]
+    h = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()[:8]
     return f"{prefix}{tag}-{srv}-{h}"
 
 
@@ -166,8 +161,6 @@ def sanitize_node(node):
     if net not in ALLOWED_NETWORKS:
         return None
     clean = {k: v for k, v in node.items() if k in allowed}
-    # tcp is the implicit default in Clash; emitting network:tcp is harmless but
-    # keep only if present to avoid altering behavior.
     if net != "tcp":
         clean["network"] = net
     else:
@@ -182,20 +175,23 @@ def sanitize_node(node):
 
 
 def collect_flat():
-    """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients."""
-    flat = []
+    """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients.
+
+    Each source contributes an even sample first, then the rest; sources are
+    interleaved. The first MAX_AUTOTEST_NODES therefore cover the whole pool
+    instead of one source's dead head.
+    """
+    per_source = []
     seen = set()
     for src in SOURCES:
         doc = fetch_yaml(src["url"])
-        if not doc:
+        raw_nodes = (doc.get("proxies") or []) if doc else []
+        if not raw_nodes or not isinstance(raw_nodes, list):
             print(f"collect_flat: source {src['id']} unavailable, skipped")
             continue
-        nodes = doc.get("proxies") or []
-        if not isinstance(nodes, list):
-            continue
-        taken = 0
-        for n in nodes:
-            if taken >= src["take"]:
+        nodes = []
+        for n in raw_nodes:
+            if len(nodes) >= src["take"]:
                 break
             if not valid_node(n):
                 continue
@@ -208,27 +204,48 @@ def collect_flat():
             if fp in seen:
                 continue
             seen.add(fp)
-            flat.append(node)
-            taken += 1
-        print(f"collect_flat: {src['id']} -> added {taken} (prefix {src['prefix']})")
+            nodes.append(node)
+        head_count = min(SAMPLE_HEAD_NODES, len(nodes))
+        head = []
+        head_fps = set()
+        if head_count:
+            step = len(nodes) / head_count
+            for i in range(head_count):
+                node = nodes[int(i * step)]
+                fp = fingerprint(node)
+                if fp not in head_fps:
+                    head.append(node)
+                    head_fps.add(fp)
+        ordered = head + [n for n in nodes if fingerprint(n) not in head_fps]
+        per_source.append(ordered)
+        print(f"collect_flat: {src['id']} -> added {len(nodes)} (prefix {src['prefix']})")
+    flat = []
+    for i in range(max((len(nodes) for nodes in per_source), default=0)):
+        for nodes in per_source:
+            if i < len(nodes):
+                flat.append(nodes[i])
     return flat
 
 
 def build_proxy_groups(flat_names):
     fine_proxies = ["AUTO", "DIRECT"] + flat_names
+    # Fine keeps every node for manual selection. AUTO is a hidden url-test
+    # subgroup; cap it because Shadowrocket tests every member on import and
+    # a large group hangs the iOS "updating" spinner.
+    auto_proxies = flat_names[:MAX_AUTOTEST_NODES]
     return [
         {
             "name": "Fine",
             "type": "select",
             "proxies": fine_proxies,
-            "default-selected": flat_names[0] if flat_names else "DIRECT",
+            "default-selected": "AUTO" if flat_names else "DIRECT",
         },
         {
             "name": "AUTO",
             "type": "url-test",
-            "proxies": flat_names,
+            "proxies": auto_proxies,
             "url": HEALTH_URL,
-            "interval": 900,
+            "interval": 300,
             "timeout": 8000,
             "tolerance": 250,
             "lazy": True,
@@ -239,7 +256,7 @@ def build_proxy_groups(flat_names):
 
 def build_config(flat_nodes):
     flat_names = [n["name"] for n in flat_nodes]
-    rules = (LOCAL_IOT_DIRECT + WPS_DIRECT + PRIVATE_DIRECT + OZON_DIRECT
+    rules = (LOCAL_IOT_DIRECT + WPS_DIRECT + PRIVATE_DIRECT
              + WECHAT_DIRECT + XIAOMI_DIRECT
              + [f"DOMAIN-SUFFIX,{d},Fine" for d in VIDEO_DOMAINS]
              + [f"DOMAIN-SUFFIX,{d},Fine" for d in STORE_DOMAINS]
@@ -276,7 +293,6 @@ def build_config(flat_nodes):
                 "+.qq.com": ["223.5.5.5", "119.29.29.29"],
                 "+.myqcloud.com": ["223.5.5.5", "119.29.29.29"],
                 "+.tencentcos.cn": ["223.5.5.5", "119.29.29.29"],
-                "+.ozon.ru": ["223.5.5.5", "119.29.29.29"],
             },
             "fallback": ["https://1.1.1.1/dns-query", "tls://8.8.8.8"],
             "fallback-filter": {"geoip": True, "geoip-code": "CN"},
@@ -296,6 +312,7 @@ def main():
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)
+    now_version = int(datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
     previous_version = 0
     if OUT.is_file():
         try:
@@ -305,8 +322,7 @@ def main():
                 previous_version = int(m.group(1))
         except OSError:
             pass
-    version = (str(previous_version + 1) if previous_version
-               else datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
+    version = str(max(now_version, previous_version + 1))
     header = (f"# fine-clash-unified-v4 | fine-clash-version:{version} | "
               f"Fine=free-live-pool | CN->DIRECT | MATCH->Fine | "
               f"schedule-refresh:true | client-urltest:true\n")

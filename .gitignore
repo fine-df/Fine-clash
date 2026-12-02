@@ -4,30 +4,98 @@ __pycache__/
 .env
 
 # ============ 本地密钥 / 绝不进仓库 ============
-# 含路由器 SSH 明文密码（真实值见 .env 的 ROUTER_SSH_PASSWORD）
+# 含路由器 SSH 明文密码（真实值见 .env 的 ROUTER_SSH_PASSWORD；切勿把真实前缀写入本注释或任何提交）
 _router_ssh.py
 ca-bundle.crt
 make_ca_bundle.ps1
 
-# ============ 本地调试 / 一次性脚本（勿提交）============
+# ============ 实验 / 调试 / 一次性脚本（勿提交）============
 diag*.py
 probe*.py
+probe_*.py
 check_*.py
 dbg_*.py
-verify_*.py
-fix_*.py
-apply_*.py
+select_best.py
+pick_node.py
+heat_load.py
+kill_dup.py
 restart_*.py
+start*.py
 ssh_*.py
+sftp_put.py
+_pushfile.py
+upload_cfg*.py
 push*.py
 pull_*.py
-upload_cfg*.py
+api_write_cfg.py
+install_apply.py
+merge_deploy.py
+rebuild_deploy.py
+run_deploy.py
+setup_router.sh
+deploy_to_router.sh
+deploy_fine.py
+deploy_final.py
+apply_*.py
+fix_*.py
+cron_setup.py
+verify_*.py
+diff_remote.py
+dupcheck.py
 test_cfg.py
+router_net_test.py
+gh_runs.py
+gh_logs.py
+final_check.py
+uri2mihomo.py
 
 # ============ 本地样本 / 备份（勿提交）============
+permission-test.txt
+rootcerts/
+_cdn_*.y*ml
+_cdn_*.txt
+_cur.txt
+_members.txt
+_router_nodes.txt
+_remote_*.yaml
+cur_router_cfg.yaml
+router_config_*.yaml
+_router_merged_backup.yaml
+live_clash_router.yaml
+fine_mihomo_proxies.yaml
+fine_only.yaml
+sub_local.txt
+nodes_local.txt
+guard_test.py
+build_fine_only.py
+build_router_cfg.py
 *.backup.yaml
 *_backup.yaml
-*_test.yaml
-live_clash_router.yaml
-router_config_*.yaml
-cur_router_cfg.yaml
+extra_pool.yaml
+
+# ============ 排障遗留 / 一次性脚本（勿提交，2026-10-03 已归档至 D:/Temp/Fine-clash_archive_20261003）============
+_dual_*
+_build_*
+_deploy_*
+_recover*
+_revert*
+_state_*
+_sub_*
+_ssh_min*
+_speaker_*
+_gotls_*
+_pool_*
+_verify_*
+_diag*
+_fine_capability.py
+_fine_nodes_test.py
+ab_run.log
+btest*.yaml
+ftest.yaml
+gtest.yaml
+dual_final*.yaml
+fine_nodes.yaml
+router_fine_template.yaml
+
+live_v2ray.txt
+data/fine_pool.yaml

@@ -131,14 +131,14 @@ jobs:
           rules = cfg.get("rules", [])
           geoip_cn = rules.index("GEOIP,CN,DIRECT")
           assert rules[-1] == "MATCH,Fine"
-          for domain in ("ozon.ru", "ozon.com", "ozonusercontent.com", "ozoncdn.ru", "ozoncdn.com", "o3.ru", "ozone.ru", "ozonpartners.ru", "ozon.tech", "ozon.by", "ozon.kz"):
+          for domain in ("youtube.com", "youtu.be", "play.google.com", "netflix.com"):
               rule = f"DOMAIN-SUFFIX,{domain},Fine"
-              assert rule in rules and rules.index(rule) < geoip_cn, f"missing or misplaced Ozon route: {rule}"
+              assert rule in rules and rules.index(rule) < geoip_cn, f"missing or misplaced proxy route: {rule}"
           for domain in ("wps.cn", "wps.com", "kdocs.cn", "kdocs.com", "kingsoft.com", "mi.com", "xiaomi.com", "miwifi.com", "miui.com", "mijia.com", "xiaomi.cn", "weixin.qq.com", "wx.qq.com", "wechat.com", "qq.com"):
               rule = f"DOMAIN-SUFFIX,{domain},DIRECT"
               assert rule in rules and rules.index(rule) < geoip_cn, f"missing or misplaced direct route: {rule}"
           assert "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve" in rules
-          assert not any(rule.startswith("DOMAIN-SUFFIX,ozon.ru,DIRECT") for rule in rules)
+          assert not any(rule.startswith("DOMAIN-SUFFIX,youtube.com,DIRECT") for rule in rules)
           print(f"Routing-only profile passed structural audit: {len(cfg.get('proxies', []))} nodes, {len(rules)} rules.")
           PY
           mihomo -t -f live_clash.yaml

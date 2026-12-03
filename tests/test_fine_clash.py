@@ -205,8 +205,6 @@ def test_default_selection_uses_auto_url_test():
     assert "AUTO" in groups["Fine"]["proxies"]
 
 
-# ---- generator: ranking & publishing ----
-
 # ---- generator: full config ----
 
 def test_final_config_is_fine_only():

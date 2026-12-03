@@ -5,6 +5,7 @@ Covers the generator (build_final.py) and the router sync script
 config.yaml / data/*.json artifacts were removed from the repo; the tests
 that exercised them went with it.
 """
+import hashlib
 import subprocess
 from pathlib import Path
 
@@ -77,6 +78,26 @@ def test_clean_name_is_unique_for_same_name_and_server():
     a = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 443, "uuid": "u1"}
     b = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 8443, "uuid": "u2"}
     assert bf.clean_name("X-", a) != bf.clean_name("X-", b)
+
+
+def test_collect_flat_puts_live_snapshot_nodes_first(monkeypatch):
+    raw = [
+        {"name": "a", "type": "ss", "server": "a.example", "port": 443,
+         "cipher": "aes-256-gcm", "password": "p"},
+        {"name": "b", "type": "ss", "server": "b.example", "port": 443,
+         "cipher": "aes-256-gcm", "password": "p"},
+        {"name": "c", "type": "ss", "server": "c.example", "port": 443,
+         "cipher": "aes-256-gcm", "password": "p"},
+    ]
+    clean = bf.sanitize_node(dict(raw[2]))
+    digest = hashlib.md5(bf.fingerprint(clean).encode("utf-8", "replace")).hexdigest()
+    monkeypatch.setattr(bf, "SOURCES", [
+        {"id": "x", "url": "https://example.invalid/x.yaml", "prefix": "X-", "take": 10}])
+    monkeypatch.setattr(bf, "fetch_yaml", lambda url: {"proxies": raw})
+    monkeypatch.setattr(bf, "PRIORITY_NODE_HASHES", {digest})
+    flat = bf.collect_flat()
+    assert flat[0]["server"] == "c.example"
+    assert len(flat) == len(raw)
 
 
 def test_default_selection_uses_auto_url_test():

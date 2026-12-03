@@ -20,6 +20,7 @@ Architecture (2026-10-24, fail-safe flat aggregation):
   no收费上游 (permanent red line).
 """
 from __future__ import annotations
+import hashlib
 import re
 import ssl
 import sys
@@ -31,20 +32,50 @@ import yaml
 OUT = Path("live_clash.yaml")
 
 # ---- Free source catalog -----
-# 2026-12-02 SOURCE SWAP: the old yypool/freesub pools had only one usable node
-# on the user's link. Replaced with six actively-updated public free repos,
-# selected by recent push activity, pool size and four-type compatibility.
-# No detector is shipped: CI only aggregates these static sources. Only four
-# standard types + standard networks are kept for Shadowrocket.
+# 2026-12-03 SOURCE SWAP: China-side full-pool testing found 10 live nodes in
+# six public repos out of 4382 candidates. Keep only those sources; sources that
+# produced zero live nodes were dropped. No detector is shipped: CI only
+# aggregates these static sources. Only four standard types + standard networks
+# are kept for Shadowrocket.
 # Each entry: id, url, prefix (avoid name collisions), take (max per source).
 SOURCES = [
     {"id": "au-main", "url": "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "AU-", "take": 800},
     {"id": "share-daily", "url": "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml", "prefix": "SD-", "take": 600},
     {"id": "dsh-vpn", "url": "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml", "prefix": "DS-", "take": 600},
-    {"id": "freeharbor", "url": "https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/clients/clash.yaml", "prefix": "FH-", "take": 300},
+    {"id": "haiwanai", "url": "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml", "prefix": "HW-", "take": 200},
     {"id": "free-vpn-lz", "url": "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "LZ-", "take": 400},
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
+
+# China-side live snapshot from the 2026-12-03 full-pool test. These are only
+# ordering hints: nodes are still fetched from the public sources above, and
+# every other node remains in the pool. Hash = md5(fingerprint(node)); no node
+# credentials are stored here. Refresh only on explicit user request.
+PRIORITY_NODE_HASHES = {
+    "38a715146b60ce6a88fa2c718436fd94",
+    "be180d6fbbca1890702d42b113719fdc",
+    "4d0e671c6d4d3cb76c2811595cc9bd3e",
+    "0f0f8bd8ae2519069abd994e78dc5e05",
+    "5fb09cae5bdd64fd83b152b723010a3e",
+    "5d51cd565a173635e10e68d10e450a7b",
+    "416f0e5c6ef6b8b421f50b7b34975ada",
+    "fe32f6f8ec5a5a16daff848692a5225b",
+    "7bf0aa7c8d3d35a4fbe5e17b299daedb",
+    "8564a07cd44e0b065f8da1f29d650f72",
+    "548edd7bbf215db928035556afdd147c",
+    "b63a94ecd16070b800d3718625442d7a",
+    "d7fad913b80adba5e715f6888de883ca",
+    "669a3d3e5a61e528d05f22251cd59930",
+    "fcdd727c1959b36b364f8017c5df09d2",
+    "44f96eefa8ae5034dfc8376b6e08b249",
+    "4d26d334ba52f2dccaf66f1147940f28",
+    "41385d41a5b4cb505e6cd57405043e8c",
+    "9c84fc155bfb50a497ced70711e3b7d2",
+    "aa61ad168dc44592a2585dbf8b876d9c",
+    "ba1d984abcc1fc0031804ea4ec77c687",
+    "01dd5e4d341d2b711bf8c7e42b708531",
+    "74fc6a7dee7944882f0c648b07fd88ec",
+}
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 
@@ -144,7 +175,6 @@ def clean_name(prefix, node):
     worked on Shadowrocket for a month; yypool names carry emoji/CJK/#/[] and
     Shadowrocket fails to update. Name = prefix + type + server + md5(fingerprint)
     so it is unique, stable and contains no non-ASCII characters."""
-    import hashlib
     srv = re.sub(r"[^A-Za-z0-9]", "", str(node.get("server", "")))[:24]
     tag = str(node.get("type", "p"))[:6]
     h = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()[:8]
@@ -177,11 +207,13 @@ def sanitize_node(node):
 def collect_flat():
     """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients.
 
-    Each source contributes an even sample first, then the rest; sources are
-    interleaved. The first MAX_AUTOTEST_NODES therefore cover the whole pool
-    instead of one source's dead head.
+    Live-snapshot nodes go first so the capped AUTO group always contains the
+    nodes that were actually usable from China. The rest of each source is
+    emitted even-sample first and interleaved across sources, so non-snapshot
+    nodes still cover the full pool without any runtime probing.
     """
     per_source = []
+    priority_nodes = []
     seen = set()
     for src in SOURCES:
         doc = fetch_yaml(src["url"])
@@ -190,8 +222,10 @@ def collect_flat():
             print(f"collect_flat: source {src['id']} unavailable, skipped")
             continue
         nodes = []
+        source_priority = []
+        taken = 0
         for n in raw_nodes:
-            if len(nodes) >= src["take"]:
+            if taken >= src["take"]:
                 break
             if not valid_node(n):
                 continue
@@ -204,7 +238,12 @@ def collect_flat():
             if fp in seen:
                 continue
             seen.add(fp)
-            nodes.append(node)
+            taken += 1
+            digest = hashlib.md5(fp.encode("utf-8", "replace")).hexdigest()
+            if digest in PRIORITY_NODE_HASHES:
+                source_priority.append(node)
+            else:
+                nodes.append(node)
         head_count = min(SAMPLE_HEAD_NODES, len(nodes))
         head = []
         head_fps = set()
@@ -218,8 +257,10 @@ def collect_flat():
                     head_fps.add(fp)
         ordered = head + [n for n in nodes if fingerprint(n) not in head_fps]
         per_source.append(ordered)
-        print(f"collect_flat: {src['id']} -> added {len(nodes)} (prefix {src['prefix']})")
-    flat = []
+        priority_nodes.extend(source_priority)
+        print(f"collect_flat: {src['id']} -> added {taken} "
+              f"(live {len(source_priority)}, prefix {src['prefix']})")
+    flat = list(priority_nodes)
     for i in range(max((len(nodes) for nodes in per_source), default=0)):
         for nodes in per_source:
             if i < len(nodes):

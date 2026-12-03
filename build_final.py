@@ -21,11 +21,14 @@ Architecture (2026-10-24, fail-safe flat aggregation):
 """
 from __future__ import annotations
 import hashlib
+import json
+import os
 import re
 import ssl
 import sys
+import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import yaml
 
@@ -106,6 +109,31 @@ MAX_AUTOTEST_NODES = 96
 # so the AUTO budget covers the full pool deterministically without probing.
 SAMPLE_HEAD_NODES = 20
 
+# ---- Automatic source top-up ----
+# Keep at least MIN_GOOD_SOURCES sources that still yield parseable nodes.
+# "Good" is decided ONLY by parse output: the fixed pool is fetched, and a
+# source counts if it yields >= MIN_SOURCE_NODES four-end-safe proxies. No
+# node is ever connected to / probed here -- server-side reachability from a
+# US runner proved meaningless from China and caused repeated regressions.
+# When too few sources survive, search GitHub for recently-updated public free
+# Clash repos and adopt ones that pass the same parse-only gate. The catalog
+# is generic (query strings, candidate paths, node-count threshold); adding a
+# brand-new repo needs zero code changes.
+MIN_GOOD_SOURCES = 3
+MIN_SOURCE_NODES = 5
+DISCOVERY_QUERIES = (
+    "clash subscription free",
+    "v2ray nodes clash",
+    "proxy pool clash.yaml",
+    "免费节点 clash",
+)
+DISCOVERY_PATHS = (
+    "clash.yaml", "clash.yml", "sub.yaml", "all.yaml",
+    "output/clash.yaml", "clients/clash.yaml", "subscribe/clash.yaml",
+    "output/all.yaml", "nodes/clash.yaml",
+)
+DISCOVERY_PREFIX = "DS"
+
 # Junk / decoy / placeholder node names from free aggregators (not real proxies).
 JUNK_RE = re.compile(
     r"(防范|渗透|测试|占位|无效|过期|dead|expired|机场|订阅|示例|demo|fake|"
@@ -129,7 +157,7 @@ SUBSCRIPTION_CDN_DIRECT = ["DOMAIN-SUFFIX,jsdelivr.net,DIRECT","DOMAIN-SUFFIX,gi
 UA = "Fine-clash-builder/1.0 (+https://github.com/fine-df/Fine-clash)"
 
 
-def fetch_yaml(url, timeout=30, retries=2):
+def fetch_yaml(url, timeout=30, retries=2, quiet=False):
     ctx = ssl.create_default_context()
     for attempt in range(retries + 1):
         try:
@@ -139,7 +167,8 @@ def fetch_yaml(url, timeout=30, retries=2):
             return yaml.safe_load(text) or {}
         except Exception as e:
             if attempt == retries:
-                print(f"fetch_yaml WARN: failed {url}: {e}")
+                if not quiet:
+                    print(f"fetch_yaml WARN: failed {url}: {e}")
                 return None
     return None
 
@@ -204,62 +233,140 @@ def sanitize_node(node):
     return clean
 
 
+def parse_source(src, seen, quiet=False):
+    """Fetch one source -> four-end-safe, de-duplicated nodes (parse only)."""
+    doc = fetch_yaml(src["url"], quiet=quiet)
+    raw_nodes = (doc.get("proxies") or []) if doc else []
+    nodes = []
+    if not isinstance(raw_nodes, list):
+        return nodes
+    for n in raw_nodes:
+        if len(nodes) >= src["take"]:
+            break
+        if not valid_node(n):
+            continue
+        node = dict(n)
+        node["name"] = clean_name(src["prefix"], node)
+        node = sanitize_node(node)
+        if not node:
+            continue
+        fp = fingerprint(node)
+        if fp in seen:
+            continue
+        seen.add(fp)
+        nodes.append(node)
+    return nodes
+
+
+def discover_sources(need, existing_urls):
+    """Find up to `need` new public free sources that pass the parse gate.
+
+    Searches GitHub for recently-pushed repos, checks candidate YAML paths,
+    and adopts the first sources yielding >= MIN_SOURCE_NODES safe nodes.
+    Generic: driven by query/path constants and a node-count threshold, so a
+    brand-new repo is adopted with zero code changes. No node is connected to.
+    """
+    found = []
+    headers = {"User-Agent": UA, "Accept": "application/vnd.github+json",
+               "X-GitHub-Api-Version": "2022-11-28"}
+    token = os.environ.get("GITHUB_TOKEN", "")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    since = (datetime.now(timezone.utc) - timedelta(days=21)).date().isoformat()
+    seen_repos = set()
+    for q in DISCOVERY_QUERIES:
+        if len(found) >= need:
+            break
+        url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode({
+            "q": f"{q} pushed:>={since}", "sort": "updated", "order": "desc",
+            "per_page": 30,
+        })
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=20) as r:
+                items = (json.load(r).get("items") or [])
+        except Exception as e:
+            print(f"discover: search failed ({q}): {e}")
+            continue
+        for item in items:
+            if len(found) >= need:
+                break
+            full = item.get("full_name")
+            branch = item.get("default_branch") or "main"
+            if not full or full in seen_repos:
+                continue
+            seen_repos.add(full)
+            for path in DISCOVERY_PATHS:
+                raw_url = f"https://raw.githubusercontent.com/{full}/{branch}/{path}"
+                if raw_url in existing_urls:
+                    continue
+                candidate = {"id": f"discovered-{full}", "url": raw_url,
+                         "prefix": f"{DISCOVERY_PREFIX}{len(found)}-", "take": 300}
+                if len(parse_source(candidate, set(), quiet=True)) >= MIN_SOURCE_NODES:
+                    found.append(candidate)
+                    print(f"discover: adopted {full}/{path}")
+                    break
+    return found
+
+
 def collect_flat():
     """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients.
 
-    Live-snapshot nodes go first so the capped AUTO group always contains the
-    nodes that were actually usable from China. The rest of each source is
-    emitted even-sample first and interleaved across sources, so non-snapshot
-    nodes still cover the full pool without any runtime probing.
+    Source top-up: if fewer than MIN_GOOD_SOURCES fixed sources still yield
+    MIN_SOURCE_NODES parseable nodes, search GitHub and adopt replacements.
+    The gate is parse-only -- no node is contacted here. Live-snapshot nodes
+    go first; each remaining source is emitted even-sample first and sources
+    are interleaved so the capped AUTO group covers the whole pool.
     """
+    seen = set()
     per_source = []
     priority_nodes = []
-    seen = set()
-    for src in SOURCES:
-        doc = fetch_yaml(src["url"])
-        raw_nodes = (doc.get("proxies") or []) if doc else []
-        if not raw_nodes or not isinstance(raw_nodes, list):
+    good_sources = 0
+    active_urls = set()
+
+    def ingest(src):
+        nonlocal good_sources
+        nodes = parse_source(src, seen)
+        active_urls.add(src["url"])
+        if not nodes:
             print(f"collect_flat: source {src['id']} unavailable, skipped")
-            continue
-        nodes = []
+            return
+        if len(nodes) >= MIN_SOURCE_NODES:
+            good_sources += 1
         source_priority = []
-        taken = 0
-        for n in raw_nodes:
-            if taken >= src["take"]:
-                break
-            if not valid_node(n):
-                continue
-            node = dict(n)
-            node["name"] = clean_name(src["prefix"], node)
-            node = sanitize_node(node)
-            if not node:
-                continue
-            fp = fingerprint(node)
-            if fp in seen:
-                continue
-            seen.add(fp)
-            taken += 1
-            digest = hashlib.md5(fp.encode("utf-8", "replace")).hexdigest()
+        rest = []
+        for node in nodes:
+            digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
             if digest in PRIORITY_NODE_HASHES:
                 source_priority.append(node)
             else:
-                nodes.append(node)
-        head_count = min(SAMPLE_HEAD_NODES, len(nodes))
+                rest.append(node)
+        head_count = min(SAMPLE_HEAD_NODES, len(rest))
         head = []
         head_fps = set()
         if head_count:
-            step = len(nodes) / head_count
+            step = len(rest) / head_count
             for i in range(head_count):
-                node = nodes[int(i * step)]
+                node = rest[int(i * step)]
                 fp = fingerprint(node)
                 if fp not in head_fps:
                     head.append(node)
                     head_fps.add(fp)
-        ordered = head + [n for n in nodes if fingerprint(n) not in head_fps]
+        ordered = head + [n for n in rest if fingerprint(n) not in head_fps]
         per_source.append(ordered)
         priority_nodes.extend(source_priority)
-        print(f"collect_flat: {src['id']} -> added {taken} "
+        print(f"collect_flat: {src['id']} -> added {len(nodes)} "
               f"(live {len(source_priority)}, prefix {src['prefix']})")
+
+    for src in SOURCES:
+        ingest(src)
+
+    if good_sources < MIN_GOOD_SOURCES:
+        need = MIN_GOOD_SOURCES - good_sources
+        print(f"collect_flat: only {good_sources} good sources; discovering {need}")
+        for src in discover_sources(need, active_urls):
+            ingest(src)
+
     flat = list(priority_nodes)
     for i in range(max((len(nodes) for nodes in per_source), default=0)):
         for nodes in per_source:

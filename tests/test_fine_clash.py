@@ -93,11 +93,107 @@ def test_collect_flat_puts_live_snapshot_nodes_first(monkeypatch):
     digest = hashlib.md5(bf.fingerprint(clean).encode("utf-8", "replace")).hexdigest()
     monkeypatch.setattr(bf, "SOURCES", [
         {"id": "x", "url": "https://example.invalid/x.yaml", "prefix": "X-", "take": 10}])
-    monkeypatch.setattr(bf, "fetch_yaml", lambda url: {"proxies": raw})
+    monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: {"proxies": raw})
     monkeypatch.setattr(bf, "PRIORITY_NODE_HASHES", {digest})
+    monkeypatch.setattr(bf, "discover_sources", lambda *a, **k: [])
     flat = bf.collect_flat()
     assert flat[0]["server"] == "c.example"
     assert len(flat) == len(raw)
+
+
+def _node(name, server):
+    return {"name": name, "type": "ss", "server": server, "port": 443,
+            "cipher": "aes-256-gcm", "password": "p"}
+
+
+def test_collect_flat_discovers_when_too_few_good_sources(monkeypatch):
+    # Only one fixed source, and it yields fewer than MIN_SOURCE_NODES nodes.
+    # The top-up rule must search for replacements and add their nodes.
+    monkeypatch.setattr(bf, "SOURCES", [
+        {"id": "weak", "url": "https://example.invalid/weak.yaml",
+         "prefix": "W-", "take": 10}])
+    discovered = [
+        {"id": "d1", "url": "https://example.invalid/d1.yaml",
+         "prefix": "D1-", "take": 10},
+        {"id": "d2", "url": "https://example.invalid/d2.yaml",
+         "prefix": "D2-", "take": 10},
+    ]
+    seen_calls = []
+
+    def fake_discover(need, existing_urls):
+        seen_calls.append(need)
+        return discovered[:need]
+
+    monkeypatch.setattr(bf, "discover_sources", fake_discover)
+    nodes_by_url = {
+        "https://example.invalid/weak.yaml": {
+            "proxies": [_node("w", "w.example")]},  # below MIN_SOURCE_NODES
+    }
+    for idx, d in enumerate(discovered):
+        nodes_by_url[d["url"]] = {
+            "proxies": [_node(f"d{idx}-{i}", f"d{idx}-{i}.example")
+                        for i in range(bf.MIN_SOURCE_NODES)]}
+    monkeypatch.setattr(bf, "fetch_yaml",
+                        lambda url, **kw: nodes_by_url.get(url, {"proxies": []}))
+    flat = bf.collect_flat()
+    assert seen_calls == [bf.MIN_GOOD_SOURCES]   # exactly the shortfall
+    assert len(flat) == 1 + bf.MIN_SOURCE_NODES * 2  # weak source + two replacements
+    assert any(n["server"] == "d0-0.example" for n in flat)
+
+
+def test_collect_flat_skips_discovery_when_pool_healthy(monkeypatch):
+    # Three good sources already: no discovery call at all.
+    srcs = [{"id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
+             "prefix": f"S{i}-", "take": 10} for i in range(3)]
+    monkeypatch.setattr(bf, "SOURCES", srcs)
+    nodes_by_url = {
+        s["url"]: {"proxies": [_node(f"{s['id']}-{i}", f"{s['id']}-{i}.example")
+                               for i in range(bf.MIN_SOURCE_NODES)]}
+        for s in srcs
+    }
+    monkeypatch.setattr(bf, "fetch_yaml",
+                        lambda url, **kw: nodes_by_url.get(url, {"proxies": []}))
+    monkeypatch.setattr(bf, "discover_sources",
+                        lambda *a, **k: (_ for _ in ()).throw(
+                            AssertionError("discovery must not run")))
+    flat = bf.collect_flat()
+    assert len(flat) == bf.MIN_SOURCE_NODES * 3
+
+
+def test_discover_sources_adopts_brand_new_repo_without_code_change(monkeypatch):
+    # Generic behaviour: a repository that never existed in SOURCES is found
+    # by search and adopted purely because it passes the parse gate.
+    import json
+
+    repo = "some-new-owner/brand-new-clash-repo"
+    branch = "main"
+    repo_url = f"https://raw.githubusercontent.com/{repo}/{branch}/clash.yaml"
+    monkeypatch.setattr(bf, "MIN_SOURCE_NODES", 2)
+    monkeypatch.setattr(bf, "DISCOVERY_PATHS", ("clash.yaml",))
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({"items": [{"full_name": repo,
+                                           "default_branch": branch}]}).encode()
+
+    def fake_urlopen(req, timeout=None):
+        return FakeResp()
+
+    monkeypatch.setattr(bf.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(bf, "fetch_yaml",
+                        lambda url, **kw: {"proxies": [_node("x", "x.example"),
+                                                 _node("y", "y.example")]}
+                        if url == repo_url else None)
+    found = bf.discover_sources(1, set())
+    assert len(found) == 1
+    assert found[0]["url"] == repo_url
+    assert found[0]["prefix"] == f"{bf.DISCOVERY_PREFIX}0-"
 
 
 def test_default_selection_uses_auto_url_test():

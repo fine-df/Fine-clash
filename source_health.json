@@ -1,0 +1,12 @@
+{
+  "as_of": "2026-12-04T08:38:00Z",
+  "measurement": "China-side mihomo url-test, router 192.168.0.1, AUTO group, google generate_204",
+  "sources": {
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 0,
+    "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml": 0,
+    "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml": 0,
+    "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml": 0,
+    "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml": 0,
+    "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml": 0
+  }
+}

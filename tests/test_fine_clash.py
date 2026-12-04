@@ -6,6 +6,7 @@ config.yaml / data/*.json artifacts were removed from the repo; the tests
 that exercised them went with it.
 """
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -158,6 +159,41 @@ def test_collect_flat_skips_discovery_when_pool_healthy(monkeypatch):
                             AssertionError("discovery must not run")))
     flat = bf.collect_flat()
     assert len(flat) == bf.MIN_SOURCE_NODES * 3
+
+
+def test_collect_flat_replaces_sources_whose_nodes_are_all_dead(monkeypatch, tmp_path):
+    # A source that still parses fine but has zero China-side live nodes is NOT
+    # healthy. Three such sources must trigger full replacement by discovery.
+    health = tmp_path / "source_health.json"
+    srcs = [{"id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
+             "prefix": f"S{i}-", "take": 10} for i in range(3)]
+    health.write_text(json.dumps({"sources": {s["url"]: 0 for s in srcs}}),
+                      encoding="utf-8")
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    monkeypatch.setattr(bf, "SOURCES", srcs)
+    nodes_by_url = {
+        s["url"]: {"proxies": [_node(f"{s['id']}-{i}", f"{s['id']}-{i}.example")
+                               for i in range(bf.MIN_SOURCE_NODES)]}
+        for s in srcs
+    }
+    discovered = [{"id": f"d{i}", "url": f"https://example.invalid/d{i}.yaml",
+                   "prefix": f"D{i}-", "take": 10} for i in range(3)]
+    for d in discovered:
+        nodes_by_url[d["url"]] = {
+            "proxies": [_node(f"{d['id']}-{i}", f"{d['id']}-{i}.example")
+                        for i in range(bf.MIN_SOURCE_NODES)]}
+    calls = []
+
+    def fake_discover(need, existing_urls):
+        calls.append(need)
+        return discovered[:need]
+
+    monkeypatch.setattr(bf, "discover_sources", fake_discover)
+    monkeypatch.setattr(bf, "fetch_yaml",
+                        lambda url, **kw: nodes_by_url.get(url, {"proxies": []}))
+    flat = bf.collect_flat()
+    assert calls == [bf.MIN_GOOD_SOURCES]
+    assert any(n["server"] == "d0-0.example" for n in flat)
 
 
 def test_discover_sources_adopts_brand_new_repo_without_code_change(monkeypatch):

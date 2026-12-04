@@ -110,17 +110,35 @@ MAX_AUTOTEST_NODES = 96
 SAMPLE_HEAD_NODES = 20
 
 # ---- Automatic source top-up ----
-# Keep at least MIN_GOOD_SOURCES sources that still yield parseable nodes.
-# "Good" is decided ONLY by parse output: the fixed pool is fetched, and a
-# source counts if it yields >= MIN_SOURCE_NODES four-end-safe proxies. No
-# node is ever connected to / probed here -- server-side reachability from a
-# US runner proved meaningless from China and caused repeated regressions.
-# When too few sources survive, search GitHub for recently-updated public free
-# Clash repos and adopt ones that pass the same parse-only gate. The catalog
-# is generic (query strings, candidate paths, node-count threshold); adding a
-# brand-new repo needs zero code changes.
+# A source is healthy only if China-side measurement says it has live nodes.
+# source_health.json is written by the China-side diagnostic (router mihomo
+# url-test), never by the US CI runner. CI itself never probes nodes: it only
+# reads the measured per-source alive counts. A source counts as good when it
+# yields >= MIN_SOURCE_NODES parseable proxies AND has at least one measured
+# live node. When fewer than MIN_GOOD_SOURCES survive, GitHub search finds
+# recently-updated public free Clash repos that pass the parse gate and they
+# are adopted as replacements. The catalog is generic: a brand-new repo needs
+# zero code changes.
 MIN_GOOD_SOURCES = 3
 MIN_SOURCE_NODES = 5
+SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
+
+
+def source_alive_counts():
+    """Per-source China-side alive counts from the external health snapshot.
+
+    Returns {} when the snapshot is absent or malformed: in that case every
+    source is treated as healthy, matching the old parse-only behaviour, so a
+    missing snapshot can never wipe out the pool.
+    """
+    try:
+        data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
+        raw = data.get("sources", {})
+        if isinstance(raw, dict):
+            return {k: int(v) for k, v in raw.items()}
+    except Exception:
+        pass
+    return {}
 DISCOVERY_QUERIES = (
     "clash subscription free",
     "v2ray nodes clash",
@@ -312,17 +330,20 @@ def discover_sources(need, existing_urls):
 def collect_flat():
     """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients.
 
-    Source top-up: if fewer than MIN_GOOD_SOURCES fixed sources still yield
-    MIN_SOURCE_NODES parseable nodes, search GitHub and adopt replacements.
-    The gate is parse-only -- no node is contacted here. Live-snapshot nodes
-    go first; each remaining source is emitted even-sample first and sources
-    are interleaved so the capped AUTO group covers the whole pool.
+    Source top-up: a source is healthy only if BOTH it yields
+    MIN_SOURCE_NODES parseable proxies AND the China-side health snapshot
+    reports live nodes. If fewer than MIN_GOOD_SOURCES survive, search GitHub
+    and adopt replacements. CI never probes nodes itself; the snapshot comes
+    from the router's real url-test. Live-snapshot nodes go first; each
+    remaining source is emitted even-sample first and sources are interleaved
+    so the capped AUTO group covers the whole pool.
     """
     seen = set()
     per_source = []
     priority_nodes = []
     good_sources = 0
     active_urls = set()
+    alive_counts = source_alive_counts()
 
     def ingest(src):
         nonlocal good_sources
@@ -332,7 +353,12 @@ def collect_flat():
             print(f"collect_flat: source {src['id']} unavailable, skipped")
             return
         if len(nodes) >= MIN_SOURCE_NODES:
-            good_sources += 1
+            measured = alive_counts.get(src["url"])
+            if measured is None or measured > 0:
+                good_sources += 1
+            else:
+                print(f"collect_flat: source {src['id']} has 0 live nodes "
+                      f"(China-side snapshot), not counted as healthy")
         source_priority = []
         rest = []
         for node in nodes:

@@ -55,38 +55,37 @@ SOURCES = [
 # every other node remains in the pool. Hash = md5(fingerprint(node)); no node
 # credentials are stored here. Refresh only on explicit user request.
 PRIORITY_NODE_HASHES = {
+    "022d0ce0b730c69ac69faf872ba8fa8d",
+    "0882d8bee3c6dc69f500cbf97884c292",
+    "0ab98193506efd786f06dfff37a92d06",
     "0d6b5d761355c0590ca54fc66c26e24f",
-    "0dba8042b74be97bcedbb7ce893ac4f9",
-    "1dcc460fbe2364371107f77c674bb582",
-    "267905d0ecc9b9347419f21f1ab02e74",
-    "2fcd83049f47f0ef223ae932b210d23c",
-    "33b4dbed11ed6d8234f1eacce760ea05",
-    "33ee920017746be2dad23137bd0ff52c",
-    "352c74f3c689464327288722ba745947",
-    "4d7bb0cd42dd72a16925a4e4da70607e",
-    "548edd7bbf215db928035556afdd147c",
-    "5d51cd565a173635e10e68d10e450a7b",
-    "5fb09cae5bdd64fd83b152b723010a3e",
-    "66506978fc1ef68bf422cb210a348e4c",
-    "669a3d3e5a61e528d05f22251cd59930",
-    "6997dd6ed7bbef57e2ba0a43ed5c0665",
-    "6beabdd10e3d3074ec03fa250cccc981",
-    "784427b70df10530a0aa5fe2cf1931dd",
-    "7b4e513b764996c48db24e30077daaa7",
-    "7bf0aa7c8d3d35a4fbe5e17b299daedb",
-    "8c0c7e0b2005592c40404f769cdbd331",
-    "9509f1529094dea04cc98892ef721e70",
-    "985731cde9bab8b40b7e91ac7a95deef",
-    "a250379cfa4b28359c1d1d7bb08f9490",
-    "a2a455ebe49ca584dbc0d614b885e555",
-    "abb920df44c862405591815499f1859c",
-    "b748fd411b62753ebea26693ae89b4b1",
-    "bb87d5eac3f8932ceccdbf6c78b868d0",
-    "cc9ea1f5c1c18d508923d849773c8c77",
-    "d40b7bcfbd27f6e653f6ee603b0b974d",
-    "dfc5eaf652aa6dfde698bd841b2859ed",
-    "fa1410fac0ca93a818079a32285e8ebd",
-    "fea1f9a028cc4df346e9b8075c437a65",
+    "19917c8ad08821f70c31e944d0ed2a02",
+    "26071170598f904e35f92944e3ce7835",
+    "281dc0a8bde527704dbd8e6ba2aeb2aa",
+    "333ec30d2c1ed04d75012d980fa537ea",
+    "3aab39d0538d3030bd0bcef80ee4e854",
+    "44bf68745f1602a8e3b32d958edef4f8",
+    "4da7f4a15c41c3bfef128b3217f89379",
+    "5428f04b2d5f43f5850cd13d98017577",
+    "5a559be7448d2c77a60bf4e00e1a8794",
+    "5d2df48fe3867225b72fa7275bca9272",
+    "60d648e30c58f78dcb4235c2bc58a1ec",
+    "66f54be3650833897fcbe17933920d2c",
+    "7852493dc3109abcda5d5d31c6a9852d",
+    "78b634ccf90cb5b0c93b550366a9f536",
+    "7c391b6470d47488d6d97194eced1e29",
+    "861726061c3958a06cb01a286958224a",
+    "890d7029a29485eeb566eb8284d62483",
+    "9376ccc7d63c6f5e8712d3015a8e28e1",
+    "a0144a71a3c7f6eb63f80aa588ecfc03",
+    "b9decd61205586c1c618eeb37ec81d7c",
+    "bea5be5baf927f3afa244bd0734c8951",
+    "c112ac78c453a051e119c0776960d87f",
+    "ca1210ca2d700d512f939d6a1d7ad58a",
+    "cad7282db9797d30b412f4540df608e2",
+    "cdf79bd35a0e1600203f051c344daea1",
+    "d82a8c1fe0dea011a36a9736b97c0fd3",
+    "ee5d0ade86af7784734737d4e1c1cbfd",
 }
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
@@ -412,10 +411,15 @@ def collect_flat():
 
 def build_proxy_groups(flat_names):
     fine_proxies = ["AUTO", "DIRECT"] + flat_names
-    # Fine keeps every node for manual selection. AUTO is a hidden url-test
-    # subgroup; cap it because Shadowrocket tests every member on import and
-    # a large group hangs the iOS "updating" spinner.
-    auto_proxies = flat_names[:MAX_AUTOTEST_NODES]
+    # Shadowrocket (Surge core) ignores `lazy` and url-tests every AUTO member
+    # on import; dead members each burn the full timeout and hang the iOS
+    # "updating" spinner. AUTO takes only China-side measured-live nodes (their
+    # names end in a PRIORITY_NODE_HASHES prefix). Fine still lists every node
+    # for manual selection. Fall back to the capped head only if no measured
+    # node survived, so AUTO is never empty.
+    live_hashes = {h[:8] for h in PRIORITY_NODE_HASHES}
+    measured_live = [n for n in flat_names if n.rsplit("-", 1)[-1] in live_hashes]
+    auto_proxies = (measured_live or flat_names)[:MAX_AUTOTEST_NODES]
     return [
         {
             "name": "Fine",

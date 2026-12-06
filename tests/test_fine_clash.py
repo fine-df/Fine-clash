@@ -75,6 +75,17 @@ def test_auto_group_is_capped_for_shadowrocket_cellular():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
+def test_auto_uses_only_measured_live_nodes(monkeypatch):
+    # AUTO must contain only China-side measured-live nodes so Shadowrocket's
+    # import-time url-test never burns its timeout budget on dead members.
+    live = "deadbeef"
+    names = [f"X-ss-a-{live}", f"X-ss-b-{live}"] + [f"X-ss-{i}-0000000{i}" for i in range(10)]
+    monkeypatch.setattr(bf, "PRIORITY_NODE_HASHES", {live + "0" * 24})
+    groups = {g["name"]: g for g in bf.build_proxy_groups(names)}
+    assert groups["AUTO"]["proxies"] == [f"X-ss-a-{live}", f"X-ss-b-{live}"]
+    assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
+
+
 def test_clean_name_is_unique_for_same_name_and_server():
     a = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 443, "uuid": "u1"}
     b = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 8443, "uuid": "u2"}

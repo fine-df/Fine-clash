@@ -420,6 +420,8 @@ def test_valid_node_rejects_invalid_ports_and_missing_credentials():
 
     assert not bf.valid_node({k: v for k, v in good.items() if k != "password"})
     assert not bf.valid_node({k: v for k, v in good.items() if k != "cipher"})
+    assert not bf.valid_node(dict(good, server="127.0.0.1"))
+    assert not bf.valid_node(dict(good, server="0.0.0.0"))
 
     vmess = {
         "name": "vmess", "server": "vmess.example", "port": 443,

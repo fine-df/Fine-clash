@@ -519,21 +519,21 @@ def collect_flat():
 
     def ingest(src):
         nonlocal good_sources
-        nodes = parse_source(src, seen)
         active_urls.add(src["url"])
+        measured = alive_counts.get(src["url"])
+        if measured == 0:
+            print(f"collect_flat: source {src['id']} measured 0 live nodes, skipped")
+            return
+        nodes = parse_source(src, seen)
         if not nodes:
             print(f"collect_flat: source {src['id']} unavailable, skipped")
             return
         if len(nodes) >= MIN_SOURCE_NODES:
-            measured = alive_counts.get(src["url"])
             if measured is None:
                 print(f"collect_flat: source {src['id']} has no fresh China-side "
                       "measurement, not counted as healthy")
-            elif measured > 0:
-                good_sources += 1
             else:
-                print(f"collect_flat: source {src['id']} has 0 live nodes "
-                      "(China-side snapshot), not counted as healthy")
+                good_sources += 1
         source_priority = []
         rest = []
         for node in nodes:

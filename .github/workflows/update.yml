@@ -15,6 +15,9 @@ on:
     branches:
       - main
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
   schedule:
     - cron: '0 */3 * * *'
 
@@ -174,15 +177,15 @@ jobs:
         if: ${{ github.ref == 'refs/heads/main' && success() }}
         run: |
           set -euo pipefail
-          expected="$(sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' live_clash.yaml)"
+          expected="$(sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' live_clash.yaml)"
           test -n "$expected"
           gcore_url='https://gcore.jsdelivr.net/gh/fine-df/Fine-clash@main/live_clash.yaml'
           raw_url='https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml'
           purge_url='https://purge.jsdelivr.net/gh/fine-df/Fine-clash@main/live_clash.yaml'
           echo "Expected published version: $expected"
           for attempt in $(seq 1 10); do
-            raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' || true)"
-            gcore_version="$(curl -fsSL --max-time 25 "$gcore_url" | sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' || true)"
+            raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
+            gcore_version="$(curl -fsSL --max-time 25 "$gcore_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
             echo "attempt=$attempt raw=$raw_version gcore=$gcore_version expected=$expected"
             if [ "$raw_version" = "$expected" ] && [ "$gcore_version" = "$expected" ]; then
               echo "Both fixed subscription endpoints serve the expected version."

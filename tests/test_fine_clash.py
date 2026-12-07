@@ -254,6 +254,11 @@ def test_service_filter_requires_every_service():
     assert [n["name"] for n in bf.filter_nodes_by_service_results(nodes, results)] == ["A"]
 
 
+def test_service_filter_fails_closed_when_probe_result_is_missing():
+    nodes = [_node("A", "a.example")]
+    assert bf.filter_nodes_by_service_results(nodes, [{"A": 100}]) == []
+
+
 def test_required_service_domains_route_through_fine_before_cn_geoip():
     cfg = bf.build_config([_node("A", "a.example")])
     rules = cfg["rules"]

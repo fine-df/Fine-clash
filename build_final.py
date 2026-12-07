@@ -110,7 +110,7 @@ ALLOWED_NETWORKS = {"ws", "grpc", "tcp", "h2"}
 ALLOWED_WS_FIELDS = {"path", "headers"}
 ALLOWED_REALITY_FIELDS = {"public-key", "short-id"}
 ALLOWED_GRPC_FIELDS = {"grpc-service-name", "grpc-mode"}
-HEALTH_URL = "https://www.google.com/generate_204"
+HEALTH_URL = "https://www.youtube.com/generate_204"  # terminal-side AUTO check uses a required service
 
 # Client-side url-test budget. Shadowrocket (Surge core) does not honour mihomo's
 # `lazy` flag and, on cellular, testing hundreds of nodes at once hangs the

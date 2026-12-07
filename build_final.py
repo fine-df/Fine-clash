@@ -25,9 +25,13 @@ import json
 import os
 import re
 import ssl
+import subprocess
 import sys
+import tempfile
+import time
 import urllib.parse
 import urllib.request
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import yaml
@@ -170,7 +174,17 @@ JUNK_RE = re.compile(
 CN_RE = re.compile(r"(🇨🇳|中国|cn[-_])", re.IGNORECASE)
 
 VIDEO_DOMAINS = ["youtube.com","youtu.be","ytimg.com","googlevideo.com","netflix.com","nflxvideo.net","nflximg.net","twitch.tv","ttvnw.net","vimeo.com"]
-STORE_DOMAINS = ["play.google.com","googleplay.com","dl.google.com","gvt1.com","gvt2.com","microsoft.com","microsoftstore.com","apps.microsoft.com","steampowered.com","steamcommunity.com"]
+STORE_DOMAINS = ["play.google.com","googleplay.com","dl.google.com","gvt1.com","gvt2.com","gvt3.com","ggpht.com","microsoft.com","microsoftstore.com","apps.microsoft.com","steampowered.com","steamcommunity.com"]
+GEMINI_DOMAINS = ["gemini.google.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
+X_DOMAINS = ["x.com", "twitter.com", "t.co", "twimg.com"]
+GITHUB_DOMAINS = ["github.com", "githubusercontent.com", "githubassets.com", "github.io", "github.dev"]
+SERVICE_CHECKS = {
+    "Gemini": "https://gemini.google.com/",
+    "Google Play": "https://play.google.com/store",
+    "YouTube": "https://www.youtube.com/generate_204",
+    "X": "https://x.com/",
+    "GitHub": "https://github.com/",
+}
 WECHAT_DIRECT = ["DOMAIN-SUFFIX,weixin.qq.com,DIRECT","DOMAIN-SUFFIX,wx.qq.com,DIRECT","DOMAIN-SUFFIX,wechat.com,DIRECT","DOMAIN-SUFFIX,qpic.cn,DIRECT","DOMAIN-SUFFIX,qlogo.cn,DIRECT","DOMAIN-SUFFIX,gtimg.cn,DIRECT","DOMAIN-SUFFIX,gtimg.com,DIRECT","DOMAIN-SUFFIX,qq.com,DIRECT","DOMAIN-SUFFIX,tenpay.com,DIRECT","DOMAIN-SUFFIX,wechatpay.cn,DIRECT","DOMAIN-SUFFIX,tencent.com,DIRECT","DOMAIN-SUFFIX,tencent-cloud.com,DIRECT","DOMAIN-SUFFIX,myqcloud.com,DIRECT","DOMAIN-SUFFIX,tencentcos.cn,DIRECT"]
 WPS_DIRECT = ["DOMAIN-SUFFIX,wps.cn,DIRECT","DOMAIN-SUFFIX,wps.com,DIRECT","DOMAIN-SUFFIX,kdocs.cn,DIRECT","DOMAIN-SUFFIX,kdocs.com,DIRECT","DOMAIN-SUFFIX,kingsoft.com,DIRECT"]
 XIAOMI_DIRECT = ["DOMAIN-SUFFIX,mi.com,DIRECT","DOMAIN-SUFFIX,xiaomi.com,DIRECT","DOMAIN-SUFFIX,miwifi.com,DIRECT","DOMAIN-SUFFIX,miui.com,DIRECT","DOMAIN-SUFFIX,mijia.com,DIRECT","DOMAIN-SUFFIX,xiaomi.cn,DIRECT"]
@@ -178,7 +192,7 @@ LOCAL_IOT_DIRECT = ["IP-CIDR,224.0.0.0/4,DIRECT,no-resolve","IP-CIDR,169.254.0.0
 PRIVATE_DIRECT = ["DOMAIN-SUFFIX,lan,DIRECT","DOMAIN-SUFFIX,local,DIRECT","DOMAIN-SUFFIX,localhost,DIRECT","DOMAIN-SUFFIX,cn,DIRECT","DOMAIN-SUFFIX,com.cn,DIRECT","DOMAIN-SUFFIX,net.cn,DIRECT","DOMAIN-SUFFIX,gov.cn,DIRECT","DOMAIN-SUFFIX,edu.cn,DIRECT","IP-CIDR,10.0.0.0/8,DIRECT,no-resolve","IP-CIDR,172.16.0.0/12,DIRECT,no-resolve","IP-CIDR,192.168.0.0/16,DIRECT,no-resolve","IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"]
 # Keep subscription-refresh traffic on domestic-reachable links so the client can
 # re-pull this very file even when its current nodes are slow/dead.
-SUBSCRIPTION_CDN_DIRECT = ["DOMAIN-SUFFIX,jsdelivr.net,DIRECT","DOMAIN-SUFFIX,github.com,DIRECT","DOMAIN-SUFFIX,raw.githubusercontent.com,DIRECT"]
+SUBSCRIPTION_CDN_DIRECT = ["DOMAIN-SUFFIX,jsdelivr.net,DIRECT"]
 
 UA = "Fine-clash-builder/1.0 (+https://github.com/fine-df/Fine-clash)"
 
@@ -411,15 +425,10 @@ def collect_flat():
 
 def build_proxy_groups(flat_names):
     fine_proxies = ["AUTO", "DIRECT"] + flat_names
-    # Shadowrocket (Surge core) ignores `lazy` and url-tests every AUTO member
-    # on import; dead members each burn the full timeout and hang the iOS
-    # "updating" spinner. AUTO takes only China-side measured-live nodes (their
-    # names end in a PRIORITY_NODE_HASHES prefix). Fine still lists every node
-    # for manual selection. Fall back to the capped head only if no measured
-    # node survived, so AUTO is never empty.
-    live_hashes = {h[:8] for h in PRIORITY_NODE_HASHES}
-    measured_live = [n for n in flat_names if n.rsplit("-", 1)[-1] in live_hashes]
-    auto_proxies = (measured_live or flat_names)[:MAX_AUTOTEST_NODES]
+    # Every published node has passed the five-service remote admission gate.
+    # Keep AUTO capped for Shadowrocket import performance; collect_flat puts
+    # previously measured-live fingerprints first, then interleaves sources.
+    auto_proxies = flat_names[:MAX_AUTOTEST_NODES]
     return [
         {
             "name": "Fine",
@@ -447,6 +456,9 @@ def build_config(flat_nodes):
              + WECHAT_DIRECT + XIAOMI_DIRECT
              + [f"DOMAIN-SUFFIX,{d},Fine" for d in VIDEO_DOMAINS]
              + [f"DOMAIN-SUFFIX,{d},Fine" for d in STORE_DOMAINS]
+             + [f"DOMAIN-SUFFIX,{d},Fine" for d in GEMINI_DOMAINS]
+             + [f"DOMAIN-SUFFIX,{d},Fine" for d in X_DOMAINS]
+             + [f"DOMAIN-SUFFIX,{d},Fine" for d in GITHUB_DOMAINS]
              + ["GEOIP,CN,DIRECT"]
              + SUBSCRIPTION_CDN_DIRECT
              + ["MATCH,Fine"])
@@ -488,6 +500,110 @@ def build_config(flat_nodes):
     }
 
 
+def filter_nodes_by_service_results(nodes, delay_maps):
+    """Keep only nodes that passed every required service probe."""
+    passed = {str(n.get("name")) for n in nodes}
+    for delays in delay_maps:
+        if not isinstance(delays, dict):
+            return []
+        passed.intersection_update(
+            str(name) for name, delay in delays.items()
+            if isinstance(delay, (int, float)) and delay > 0
+        )
+    return [n for n in nodes if str(n.get("name")) in passed]
+
+
+def probe_service_healthy_nodes(nodes):
+    """Probe each candidate through Mihomo against all required services.
+
+    These probes run from the GitHub Actions runner's egress region. They are
+    a strict remote admission gate, not a substitute for the terminal's local
+    url-test or a guarantee that every terminal ISP/region sees identical
+    reachability.
+    """
+    if not nodes:
+        return []
+    mihomo_bin = os.environ.get("MIHOMO_BIN") or shutil.which("mihomo")
+    if not mihomo_bin:
+        raise RuntimeError("Mihomo binary is required for the five-service quality gate")
+    names = [str(n["name"]) for n in nodes]
+    controller = "http://127.0.0.1:19091"
+    with tempfile.TemporaryDirectory(prefix="fine-clash-probe-") as workdir:
+        cfg = {
+            "mixed-port": 17891,
+            "allow-lan": False,
+            "mode": "rule",
+            "log-level": "error",
+            "external-controller": "127.0.0.1:19091",
+            "proxies": nodes,
+            "proxy-groups": [{
+                "name": "PROBE",
+                "type": "url-test",
+                "proxies": names,
+                "url": "https://www.gstatic.com/generate_204",
+                "interval": 3600,
+                "timeout": 8000,
+                "lazy": True,
+            }],
+            "rules": ["MATCH,PROBE"],
+        }
+        cfg_path = Path(workdir) / "probe.yaml"
+        cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+        proc = subprocess.Popen(
+            [mihomo_bin, "-d", workdir, "-f", str(cfg_path)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        try:
+            ready = False
+            for _ in range(60):
+                if proc.poll() is not None:
+                    raise RuntimeError("Mihomo exited before the local probe API became ready")
+                try:
+                    with urllib.request.urlopen(controller + "/version", timeout=1) as response:
+                        if response.status == 200:
+                            ready = True
+                            break
+                except Exception:
+                    time.sleep(0.5)
+            if not ready:
+                raise RuntimeError("Mihomo local probe API did not become ready within 30 seconds")
+
+            delay_maps = []
+            for service, target_url in SERVICE_CHECKS.items():
+                query = urllib.parse.urlencode({
+                    "url": target_url,
+                    "timeout": 8000,
+                    "expected": "200-399",
+                })
+                endpoint = controller + "/group/PROBE/delay?" + query
+                request = urllib.request.Request(endpoint, headers={"User-Agent": UA})
+                try:
+                    with urllib.request.urlopen(request, timeout=120) as response:
+                        payload = json.loads(response.read().decode("utf-8"))
+                except Exception as exc:
+                    raise RuntimeError(f"Service probe API failed for {service}: {exc}") from exc
+                if not isinstance(payload, dict):
+                    raise RuntimeError(f"Service probe returned an invalid result for {service}")
+                delay_maps.append(payload)
+                passed = sum(
+                    1 for value in payload.values()
+                    if isinstance(value, (int, float)) and value > 0
+                )
+                print(f"service gate [{service}]: {passed}/{len(nodes)} passed")
+            healthy = filter_nodes_by_service_results(nodes, delay_maps)
+            print(f"service gate [ALL FIVE]: {len(healthy)}/{len(nodes)} passed "
+                  "(GitHub Actions runner egress)")
+            return healthy
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+
+
 def main():
     if len(sys.argv) > 1:
         print(f"build_final.py: ignoring legacy arg {sys.argv[1]!r} (no longer used)")
@@ -495,6 +611,11 @@ def main():
     if not flat:
         print("FATAL: no usable free nodes aggregated from any source; "
               "refusing to overwrite live_clash.yaml.")
+        raise SystemExit(1)
+    flat = probe_service_healthy_nodes(flat)
+    if not flat:
+        print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
+              "service checks; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,

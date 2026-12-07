@@ -41,9 +41,9 @@ OUT = Path("live_clash.yaml")
 # ---- Free source catalog -----
 # 2026-12-03 SOURCE SWAP: China-side full-pool testing found 10 live nodes in
 # six public repos out of 4382 candidates. Keep only those sources; sources that
-# produced zero live nodes were dropped. No detector is shipped: CI only
-# aggregates these static sources. Only four standard types + standard networks
-# are kept for Shadowrocket.
+# produced zero live nodes were dropped. Candidates are now passed through a
+# Mihomo five-service admission gate in main() before publication. Only four
+# standard types + standard networks are kept for Shadowrocket.
 # Each entry: id, url, prefix (avoid name collisions), take (max per source).
 SOURCES = [
     {"id": "au-main", "url": "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "AU-", "take": 800},
@@ -175,7 +175,7 @@ CN_RE = re.compile(r"(🇨🇳|中国|cn[-_])", re.IGNORECASE)
 
 VIDEO_DOMAINS = ["youtube.com","youtu.be","ytimg.com","googlevideo.com","netflix.com","nflxvideo.net","nflximg.net","twitch.tv","ttvnw.net","vimeo.com"]
 STORE_DOMAINS = ["play.google.com","googleplay.com","dl.google.com","gvt1.com","gvt2.com","gvt3.com","ggpht.com","microsoft.com","microsoftstore.com","apps.microsoft.com","steampowered.com","steamcommunity.com"]
-GEMINI_DOMAINS = ["gemini.google.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
+GEMINI_DOMAINS = ["gemini.google.com", "accounts.google.com", "google.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
 X_DOMAINS = ["x.com", "twitter.com", "t.co", "twimg.com"]
 GITHUB_DOMAINS = ["github.com", "githubusercontent.com", "githubassets.com", "github.io", "github.dev"]
 SERVICE_CHECKS = {
@@ -355,10 +355,11 @@ def collect_flat():
     Source top-up: a source is healthy only if BOTH it yields
     MIN_SOURCE_NODES parseable proxies AND the China-side health snapshot
     reports live nodes. If fewer than MIN_GOOD_SOURCES survive, search GitHub
-    and adopt replacements. CI never probes nodes itself; the snapshot comes
-    from the router's real url-test. Live-snapshot nodes go first; each
+    and adopt replacements. This collector does not probe individual nodes;
+    main() subsequently applies the Mihomo five-service admission gate. The
+    China-side snapshot still controls source-level top-up and ordering. Each
     remaining source is emitted even-sample first and sources are interleaved
-    so the capped AUTO group covers the whole pool.
+    so the capped AUTO group covers the pool.
     """
     seen = set()
     per_source = []

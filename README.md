@@ -2,7 +2,7 @@
 
 唯一对外订阅地址：
 
-https://gcore.jsdelivr.net/gh/fine-df/Fine-clash@main/live_clash.yaml
+https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml
 
 备用原始地址：
 
@@ -35,6 +35,8 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 - 订阅按 Mihomo / Clash.Meta 兼容语法设计，避免平台专用网卡名、固定 routing-mark 等设置。
 
 ## 自动更新
+
+订阅通过递增的 SemVer 发布标签维护，终端固定使用 `@1` 主版本范围。每次新版本发布后，CI 会清理该范围的 CDN 缓存，并核验固定订阅 URL 与精确版本标签均返回本次构建版本；不会再把可变 `@main` 分支地址作为终端生产订阅源。
 
 GitHub Actions 每 3 小时重新发现、验证 Fine 节点并生成 `live_clash.yaml`。只有最终配置通过结构校验和 Mihomo 配置测试后才发布；失败时保留上一份可用订阅。
 

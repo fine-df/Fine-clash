@@ -275,8 +275,8 @@ def _valid_server(value):
     if server.lower() in {"localhost", "0.0.0.0"}:
         return False
     try:
-        ipaddress.ip_address(server.strip("[]"))
-        return True
+        address = ipaddress.ip_address(server.strip("[]"))
+        return not address.is_loopback and not address.is_unspecified
     except ValueError:
         pass
     if len(server) > 253:

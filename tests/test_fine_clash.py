@@ -371,8 +371,10 @@ def test_unknown_health_does_not_count_parseable_source_as_healthy(monkeypatch):
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE",
                         Path("/nonexistent/source_health.json"))
     monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: {
-        "proxies": [_node(f"{url}-{i}", f"n{i}.example")
-                    for i in range(bf.MIN_SOURCE_NODES)]
+        "proxies": [
+            _node(f"{url}-{i}", f"{url.rsplit('/', 1)[-1]}-{i}.example")
+            for i in range(bf.MIN_SOURCE_NODES)
+        ]
     })
     discovery_calls = []
     monkeypatch.setattr(

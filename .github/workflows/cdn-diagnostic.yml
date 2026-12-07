@@ -26,7 +26,8 @@ jobs:
           raw_headers="$(mktemp)"
           raw_code="$(curl -sS -L --max-time 25 -D "$raw_headers" -o "$raw_file" -w '%{http_code}' "$raw_url" || true)"
           expected="$(sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' "$raw_file" 2>/dev/null || true)"
-          echo "GitHub origin: http=$raw_code version=${expected:-none}"
+          echo "GitHub origin: http=$raw_code version=${expected:-none} bytes=$(wc -c < "$raw_file")"
+          echo "GitHub origin first line: $(head -n 1 "$raw_file" | cut -c1-200)"
           rm -f "$raw_file" "$raw_headers"
           if [ -z "$expected" ]; then
             echo "Cannot read the current GitHub origin version; CDN diagnostics are inconclusive."

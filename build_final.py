@@ -21,6 +21,7 @@ Architecture (2026-10-24, fail-safe flat aggregation):
 """
 from __future__ import annotations
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -54,43 +55,12 @@ SOURCES = [
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
 
-# China-side live snapshot from the 2026-12-03 full-pool test. These are only
-# ordering hints: nodes are still fetched from the public sources above, and
-# every other node remains in the pool. Hash = md5(fingerprint(node)); no node
-# credentials are stored here. Refresh only on explicit user request.
-PRIORITY_NODE_HASHES = {
-    "022d0ce0b730c69ac69faf872ba8fa8d",
-    "0882d8bee3c6dc69f500cbf97884c292",
-    "0ab98193506efd786f06dfff37a92d06",
-    "0d6b5d761355c0590ca54fc66c26e24f",
-    "19917c8ad08821f70c31e944d0ed2a02",
-    "26071170598f904e35f92944e3ce7835",
-    "281dc0a8bde527704dbd8e6ba2aeb2aa",
-    "333ec30d2c1ed04d75012d980fa537ea",
-    "3aab39d0538d3030bd0bcef80ee4e854",
-    "44bf68745f1602a8e3b32d958edef4f8",
-    "4da7f4a15c41c3bfef128b3217f89379",
-    "5428f04b2d5f43f5850cd13d98017577",
-    "5a559be7448d2c77a60bf4e00e1a8794",
-    "5d2df48fe3867225b72fa7275bca9272",
-    "60d648e30c58f78dcb4235c2bc58a1ec",
-    "66f54be3650833897fcbe17933920d2c",
-    "7852493dc3109abcda5d5d31c6a9852d",
-    "78b634ccf90cb5b0c93b550366a9f536",
-    "7c391b6470d47488d6d97194eced1e29",
-    "861726061c3958a06cb01a286958224a",
-    "890d7029a29485eeb566eb8284d62483",
-    "9376ccc7d63c6f5e8712d3015a8e28e1",
-    "a0144a71a3c7f6eb63f80aa588ecfc03",
-    "b9decd61205586c1c618eeb37ec81d7c",
-    "bea5be5baf927f3afa244bd0734c8951",
-    "c112ac78c453a051e119c0776960d87f",
-    "ca1210ca2d700d512f939d6a1d7ad58a",
-    "cad7282db9797d30b412f4540df608e2",
-    "cdf79bd35a0e1600203f051c344daea1",
-    "d82a8c1fe0dea011a36a9736b97c0fd3",
-    "ee5d0ade86af7784734737d4e1c1cbfd",
-}
+# Deliberately disable static node-priority fingerprints.
+# The current source_health.json contains source-level counts, not fresh
+# per-node measurements. A dated hard-coded node list must not be allowed to
+# occupy the head of AUTO indefinitely. Candidates are instead interleaved by
+# source and re-tested by the clients' local AUTO url-test.
+PRIORITY_NODE_HASHES = set()
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 
@@ -134,23 +104,65 @@ SAMPLE_HEAD_NODES = 20
 MIN_GOOD_SOURCES = 3
 MIN_SOURCE_NODES = 5
 SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
+SOURCE_HEALTH_MAX_AGE_HOURS = 36
 
 
-def source_alive_counts():
-    """Per-source China-side alive counts from the external health snapshot.
+def source_alive_counts(now=None):
+    """Return only fresh, structurally valid China-side health measurements.
 
-    Returns {} when the snapshot is absent or malformed: in that case every
-    source is treated as healthy, matching the old parse-only behaviour, so a
-    missing snapshot can never wipe out the pool.
+    Missing, malformed, future-dated, or stale snapshots are unknown, never
+    positive health evidence. Unknown sources remain eligible for the later
+    five-service admission gate, but they do not count toward MIN_GOOD_SOURCES.
     """
     try:
         data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
-        raw = data.get("sources", {})
-        if isinstance(raw, dict):
-            return {k: int(v) for k, v in raw.items()}
-    except Exception:
-        pass
-    return {}
+        if not isinstance(data, dict):
+            raise ValueError("top-level JSON value must be an object")
+
+        as_of = data.get("as_of")
+        if not isinstance(as_of, str) or not as_of.strip():
+            raise ValueError("missing as_of timestamp")
+        measured_at = datetime.fromisoformat(as_of.strip().replace("Z", "+00:00"))
+        if measured_at.tzinfo is None:
+            raise ValueError("as_of timestamp must include a timezone")
+
+        current = now or datetime.now(timezone.utc)
+        if current.tzinfo is None:
+            raise ValueError("comparison time must include a timezone")
+        age = current.astimezone(timezone.utc) - measured_at.astimezone(timezone.utc)
+        if age < timedelta(minutes=-5):
+            raise ValueError("snapshot timestamp is in the future")
+        if age > timedelta(hours=SOURCE_HEALTH_MAX_AGE_HOURS):
+            raise ValueError(
+                f"snapshot is stale ({age.total_seconds() / 3600:.1f}h; "
+                f"limit {SOURCE_HEALTH_MAX_AGE_HOURS}h)"
+            )
+
+        raw = data.get("sources")
+        if not isinstance(raw, dict) or not raw:
+            raise ValueError("sources must be a non-empty object")
+
+        counts = {}
+        for url, value in raw.items():
+            if not isinstance(url, str) or not url.startswith("https://"):
+                raise ValueError("source keys must be HTTPS URLs")
+            if isinstance(value, bool):
+                raise ValueError(f"invalid alive count for {url}")
+            if isinstance(value, int):
+                count = value
+            elif isinstance(value, str) and value.strip().isdigit():
+                count = int(value.strip())
+            else:
+                raise ValueError(f"invalid alive count for {url}")
+            if count < 0:
+                raise ValueError(f"negative alive count for {url}")
+            counts[url] = count
+        return counts
+    except Exception as exc:
+        print(f"source health snapshot ignored: {exc}")
+        return {}
+
+
 DISCOVERY_QUERIES = (
     "clash subscription free",
     "v2ray nodes clash",
@@ -204,7 +216,10 @@ def fetch_yaml(url, timeout=30, retries=2, quiet=False):
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
                 text = r.read().decode("utf-8", "replace")
-            return yaml.safe_load(text) or {}
+            document = yaml.safe_load(text)
+            if not isinstance(document, dict):
+                raise ValueError("YAML top-level value must be a mapping")
+            return document
         except Exception as e:
             if attempt == retries:
                 if not quiet:
@@ -218,23 +233,116 @@ def fingerprint(n):
     return "|".join(str(n.get(k, "")) for k in keys)
 
 
+def _nonempty_text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _valid_server(value):
+    if not _nonempty_text(value):
+        return False
+    server = value.strip()
+    if server.lower() in {"localhost", "0.0.0.0"}:
+        return False
+    try:
+        address = ipaddress.ip_address(server.strip("[]"))
+        return not address.is_loopback and not address.is_unspecified
+    except ValueError:
+        pass
+    if len(server) > 253:
+        return False
+    labels = server.rstrip(".").split(".")
+    return bool(labels) and all(
+        1 <= len(label) <= 63
+        and re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?", label)
+        for label in labels
+    )
+
+
 def valid_node(n):
+    """Validate the minimum Clash fields before a node can reach the output."""
     if not isinstance(n, dict):
         return False
-    for k in ("name", "server", "port", "type"):
-        if not n.get(k):
-            return False
+    if not _nonempty_text(n.get("name")) or not _valid_server(n.get("server")):
+        return False
     if str(n.get("type")) not in ALLOWED_TYPES:
         return False
-    name = str(n.get("name", ""))
-    if JUNK_RE.search(name):
+
+    port = n.get("port")
+    if isinstance(port, bool):
         return False
-    if CN_RE.search(name):
+    if isinstance(port, int):
+        port_number = port
+    elif isinstance(port, str) and re.fullmatch(r"[0-9]{1,5}", port.strip()):
+        port_number = int(port.strip())
+    else:
         return False
-    srv = str(n.get("server", "")).strip()
-    if srv in ("", "0.0.0.0", "127.0.0.1", "localhost"):
+    if not 1 <= port_number <= 65535:
         return False
-    if not re.match(r"^[\w.\-]+$", srv):
+
+    name = n["name"].strip()
+    if JUNK_RE.search(name) or CN_RE.search(name):
+        return False
+
+    node_type = str(n["type"])
+    if node_type == "ss":
+        if not _nonempty_text(n.get("cipher")) or not _nonempty_text(n.get("password")):
+            return False
+    elif node_type in {"vmess", "vless"}:
+        if not _nonempty_text(n.get("uuid")):
+            return False
+    elif node_type == "trojan":
+        if not _nonempty_text(n.get("password")):
+            return False
+
+    network = n.get("network", "tcp")
+    if not isinstance(network, str) or network not in ALLOWED_NETWORKS:
+        return False
+    for key in ("udp", "tls", "skip-cert-verify"):
+        if key in n and not isinstance(n[key], bool):
+            return False
+    if "alterId" in n:
+        value = n["alterId"]
+        if isinstance(value, bool):
+            return False
+        if not (isinstance(value, int) or
+                (isinstance(value, str) and value.strip().isdigit())):
+            return False
+        if int(value) < 0:
+            return False
+
+    for key in ("servername", "sni", "flow", "cipher", "plugin"):
+        if key in n and not _nonempty_text(n[key]):
+            return False
+    if "alpn" in n:
+        if not isinstance(n["alpn"], list) or not all(_nonempty_text(v) for v in n["alpn"]):
+            return False
+
+    for key in ("ws-opts", "grpc-opts", "reality-opts", "plugin-opts"):
+        if key in n and not isinstance(n[key], dict):
+            return False
+    ws_opts = n.get("ws-opts")
+    if isinstance(ws_opts, dict):
+        if "path" in ws_opts and not isinstance(ws_opts["path"], str):
+            return False
+        headers = ws_opts.get("headers")
+        if headers is not None and (
+            not isinstance(headers, dict)
+            or not all(isinstance(k, str) and isinstance(v, str)
+                       for k, v in headers.items())
+        ):
+            return False
+    grpc_opts = n.get("grpc-opts")
+    if isinstance(grpc_opts, dict) and not all(
+        isinstance(v, str) for v in grpc_opts.values()
+    ):
+        return False
+    reality_opts = n.get("reality-opts")
+    if reality_opts is not None:
+        if node_type != "vless" or not _nonempty_text(reality_opts.get("public-key")):
+            return False
+        if "short-id" in reality_opts and not isinstance(reality_opts["short-id"], str):
+            return False
+    if "plugin-opts" in n and "plugin" not in n:
         return False
     return True
 
@@ -251,24 +359,30 @@ def clean_name(prefix, node):
 
 
 def sanitize_node(node):
-    """Strip fields/modes Shadowrocket cannot parse. Return None if unusable."""
+    """Strip unsupported fields and reject malformed required/nested values."""
+    if not valid_node(node):
+        return None
     t = str(node.get("type"))
     allowed = ALLOWED_FIELDS.get(t)
     if not allowed:
         return None
     net = str(node.get("network", "tcp"))
-    if net not in ALLOWED_NETWORKS:
-        return None
     clean = {k: v for k, v in node.items() if k in allowed}
+    clean["port"] = int(str(node["port"]).strip())
+    if t == "vmess" and "alterId" in clean:
+        clean["alterId"] = int(clean["alterId"])
     if net != "tcp":
         clean["network"] = net
     else:
         clean.pop("network", None)
+
     for parent, subfields in (("ws-opts", ALLOWED_WS_FIELDS),
                               ("reality-opts", ALLOWED_REALITY_FIELDS),
                               ("grpc-opts", ALLOWED_GRPC_FIELDS)):
-        sub = clean.get(parent)
-        if isinstance(sub, dict):
+        if parent in clean:
+            sub = clean[parent]
+            if not isinstance(sub, dict):
+                return None
             clean[parent] = {k: v for k, v in sub.items() if k in subfields}
     return clean
 
@@ -276,8 +390,12 @@ def sanitize_node(node):
 def parse_source(src, seen, quiet=False):
     """Fetch one source -> four-end-safe, de-duplicated nodes (parse only)."""
     doc = fetch_yaml(src["url"], quiet=quiet)
-    raw_nodes = (doc.get("proxies") or []) if doc else []
     nodes = []
+    if not isinstance(doc, dict):
+        return nodes
+    raw_nodes = doc.get("proxies")
+    if raw_nodes is None:
+        raw_nodes = []
     if not isinstance(raw_nodes, list):
         return nodes
     for n in raw_nodes:
@@ -370,18 +488,21 @@ def collect_flat():
 
     def ingest(src):
         nonlocal good_sources
-        nodes = parse_source(src, seen)
         active_urls.add(src["url"])
+        measured = alive_counts.get(src["url"])
+        if measured == 0:
+            print(f"collect_flat: source {src['id']} measured 0 live nodes, skipped")
+            return
+        nodes = parse_source(src, seen)
         if not nodes:
             print(f"collect_flat: source {src['id']} unavailable, skipped")
             return
         if len(nodes) >= MIN_SOURCE_NODES:
-            measured = alive_counts.get(src["url"])
-            if measured is None or measured > 0:
-                good_sources += 1
+            if measured is None:
+                print(f"collect_flat: source {src['id']} has no fresh China-side "
+                      "measurement, not counted as healthy")
             else:
-                print(f"collect_flat: source {src['id']} has 0 live nodes "
-                      f"(China-side snapshot), not counted as healthy")
+                good_sources += 1
         source_priority = []
         rest = []
         for node in nodes:
@@ -607,6 +728,32 @@ def probe_service_healthy_nodes(nodes):
                 proc.wait(timeout=5)
 
 
+def atomic_write_text(path, content):
+    """Atomically replace a text file while preserving the previous file on failure."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            mode = os.stat(path).st_mode & 0o777
+        except OSError:
+            mode = 0o644
+        os.chmod(temp_name, mode)
+        os.replace(temp_name, path)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+        raise
+
+
 def main():
     if len(sys.argv) > 1:
         print(f"build_final.py: ignoring legacy arg {sys.argv[1]!r} (no longer used)")
@@ -637,7 +784,7 @@ def main():
     header = (f"# fine-clash-unified-v4 | fine-clash-version:{version} | "
               f"Fine=free-live-pool | CN->DIRECT | MATCH->Fine | "
               f"schedule-refresh:true | client-urltest:true\n")
-    OUT.write_text(header + dumped, encoding="utf-8")
+    atomic_write_text(OUT, header + dumped)
     print(f"written {OUT}: flat={len(config['proxies'])} nodes; "
           f"rules={len(config['rules'])}")
 

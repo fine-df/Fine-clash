@@ -8,7 +8,10 @@ that exercised them went with it.
 import hashlib
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
+
+import pytest
 
 import yaml
 
@@ -85,6 +88,11 @@ def test_auto_uses_first_quality_gated_nodes_and_is_capped():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
+def test_static_priority_node_snapshot_is_disabled():
+    # A stale embedded node list must never occupy the head of AUTO.
+    assert bf.PRIORITY_NODE_HASHES == set()
+
+
 def test_clean_name_is_unique_for_same_name_and_server():
     a = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 443, "uuid": "u1"}
     b = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 8443, "uuid": "u2"}
@@ -152,11 +160,18 @@ def test_collect_flat_discovers_when_too_few_good_sources(monkeypatch):
     assert any(n["server"] == "d0-0.example" for n in flat)
 
 
-def test_collect_flat_skips_discovery_when_pool_healthy(monkeypatch):
-    # Three good sources already: no discovery call at all.
+def test_collect_flat_skips_discovery_when_pool_healthy(monkeypatch, tmp_path):
+    # Three good sources with fresh positive China-side measurements: no discovery.
     srcs = [{"id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
              "prefix": f"S{i}-", "take": 10} for i in range(3)]
     monkeypatch.setattr(bf, "SOURCES", srcs)
+    health = tmp_path / "source_health.json"
+    health.write_text(json.dumps({
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "measurement": "test fixture",
+        "sources": {s["url"]: bf.MIN_SOURCE_NODES for s in srcs},
+    }), encoding="utf-8")
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     nodes_by_url = {
         s["url"]: {"proxies": [_node(f"{s['id']}-{i}", f"{s['id']}-{i}.example")
                                for i in range(bf.MIN_SOURCE_NODES)]}
@@ -177,8 +192,11 @@ def test_collect_flat_replaces_sources_whose_nodes_are_all_dead(monkeypatch, tmp
     health = tmp_path / "source_health.json"
     srcs = [{"id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
              "prefix": f"S{i}-", "take": 10} for i in range(3)]
-    health.write_text(json.dumps({"sources": {s["url"]: 0 for s in srcs}}),
-                      encoding="utf-8")
+    health.write_text(json.dumps({
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "measurement": "test fixture",
+        "sources": {s["url"]: 0 for s in srcs},
+    }), encoding="utf-8")
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     monkeypatch.setattr(bf, "SOURCES", srcs)
     nodes_by_url = {
@@ -204,6 +222,7 @@ def test_collect_flat_replaces_sources_whose_nodes_are_all_dead(monkeypatch, tmp
     flat = bf.collect_flat()
     assert calls == [bf.MIN_GOOD_SOURCES]
     assert any(n["server"] == "d0-0.example" for n in flat)
+    assert all(not n["name"].startswith(("S0-", "S1-", "S2-")) for n in flat)
 
 
 def test_discover_sources_adopts_brand_new_repo_without_code_change(monkeypatch):
@@ -307,6 +326,149 @@ def test_final_config_is_fine_only():
     assert "MATCH,Fine" in rules
     assert rules[-1] == "MATCH,Fine"
 
+
+
+
+def test_source_health_snapshot_rejects_stale_and_future_data(tmp_path, monkeypatch):
+    health = tmp_path / "source_health.json"
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    now = datetime(2026, 12, 7, 5, 0, tzinfo=timezone.utc)
+
+    health.write_text(json.dumps({
+        "as_of": "2026-12-05T16:00:00Z",
+        "sources": {"https://example.invalid/a.yaml": 2},
+    }), encoding="utf-8")
+    assert bf.source_alive_counts(now=now) == {}
+
+    health.write_text(json.dumps({
+        "as_of": "2026-12-07T06:00:00Z",
+        "sources": {"https://example.invalid/a.yaml": 2},
+    }), encoding="utf-8")
+    assert bf.source_alive_counts(now=now) == {}
+
+
+def test_source_health_snapshot_requires_valid_object_and_counts(tmp_path, monkeypatch):
+    health = tmp_path / "source_health.json"
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    now = datetime(2026, 12, 7, 5, 0, tzinfo=timezone.utc)
+
+    health.write_text(json.dumps({
+        "as_of": "2026-12-07T04:30:00Z",
+        "sources": {"https://example.invalid/a.yaml": 2},
+    }), encoding="utf-8")
+    assert bf.source_alive_counts(now=now) == {
+        "https://example.invalid/a.yaml": 2
+    }
+
+    health.write_text(json.dumps({
+        "as_of": "2026-12-07T04:30:00Z",
+        "sources": {"https://example.invalid/a.yaml": True},
+    }), encoding="utf-8")
+    assert bf.source_alive_counts(now=now) == {}
+
+
+def test_unknown_health_does_not_count_parseable_source_as_healthy(monkeypatch):
+    srcs = [{
+        "id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
+        "prefix": f"S{i}-", "take": 10
+    } for i in range(3)]
+    monkeypatch.setattr(bf, "SOURCES", srcs)
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE",
+                        Path("/nonexistent/source_health.json"))
+    monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: {
+        "proxies": [
+            _node(f"{url}-{i}", f"{url.rsplit('/', 1)[-1]}-{i}.example")
+            for i in range(bf.MIN_SOURCE_NODES)
+        ]
+    })
+    discovery_calls = []
+    monkeypatch.setattr(
+        bf, "discover_sources",
+        lambda need, urls: discovery_calls.append(need) or []
+    )
+
+    flat = bf.collect_flat()
+    assert len(flat) == 3 * bf.MIN_SOURCE_NODES
+    assert discovery_calls == [bf.MIN_GOOD_SOURCES]
+
+
+def test_fetch_yaml_rejects_non_mapping_top_level(monkeypatch):
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b"- this\n- is-not-a-mapping\n"
+
+    monkeypatch.setattr(
+        bf.urllib.request, "urlopen",
+        lambda request, timeout=None, context=None: FakeResponse()
+    )
+    assert bf.fetch_yaml("https://example.invalid/bad.yaml", retries=0, quiet=True) is None
+
+
+def test_parse_source_handles_non_mapping_document_without_crashing(monkeypatch):
+    monkeypatch.setattr(bf, "fetch_yaml", lambda *a, **k: ["not", "a", "mapping"])
+    src = {"id": "bad", "url": "https://example.invalid/bad.yaml",
+           "prefix": "B-", "take": 10}
+    assert bf.parse_source(src, set()) == []
+
+
+def test_valid_node_rejects_invalid_ports_and_missing_credentials():
+    good = _node("valid", "valid.example")
+    assert bf.valid_node(good)
+
+    for bad_port in (0, -1, 65536, "443x", True, None):
+        candidate = dict(good, port=bad_port)
+        assert not bf.valid_node(candidate), bad_port
+
+    assert not bf.valid_node({k: v for k, v in good.items() if k != "password"})
+    assert not bf.valid_node({k: v for k, v in good.items() if k != "cipher"})
+    assert not bf.valid_node(dict(good, server="127.0.0.1"))
+    assert not bf.valid_node(dict(good, server="0.0.0.0"))
+
+    vmess = {
+        "name": "vmess", "server": "vmess.example", "port": 443,
+        "type": "vmess", "uuid": "not-empty",
+    }
+    assert bf.valid_node(vmess)
+    assert not bf.valid_node({k: v for k, v in vmess.items() if k != "uuid"})
+
+    trojan = {
+        "name": "trojan", "server": "trojan.example", "port": 443,
+        "type": "trojan", "password": "secret",
+    }
+    assert bf.valid_node(trojan)
+    assert not bf.valid_node({k: v for k, v in trojan.items() if k != "password"})
+
+
+def test_sanitize_node_rejects_malformed_nested_options():
+    node = _node("bad-ws", "bad-ws.example")
+    node["network"] = "ws"
+    node["ws-opts"] = ["not", "a", "mapping"]
+    assert bf.sanitize_node(node) is None
+
+
+def test_atomic_write_replaces_complete_file_and_preserves_old_file_on_error(
+    tmp_path, monkeypatch
+):
+    target = tmp_path / "live_clash.yaml"
+    target.write_text("old-complete-profile\n", encoding="utf-8")
+    bf.atomic_write_text(target, "new-complete-profile\n")
+    assert target.read_text(encoding="utf-8") == "new-complete-profile\n"
+    assert list(tmp_path.glob(".live_clash.yaml.*.tmp")) == []
+
+    def fail_replace(source, destination):
+        raise OSError("simulated replace failure")
+
+    monkeypatch.setattr(bf.os, "replace", fail_replace)
+    with pytest.raises(OSError):
+        bf.atomic_write_text(target, "must-not-partially-replace\n")
+    assert target.read_text(encoding="utf-8") == "new-complete-profile\n"
+    assert list(tmp_path.glob(".live_clash.yaml.*.tmp")) == []
 
 # ---- router sync script (_fine_sync.sh) ----
 

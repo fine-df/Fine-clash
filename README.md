@@ -23,7 +23,7 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 - `AUTO`：Fine 内部隐藏的自动测速子组，选择 `Fine -> AUTO` 时自动测速选优。
 - `DIRECT`：直接加入 Fine，选择 `Fine -> DIRECT` 时强制直连。
 - Fine 内的具体节点：需要时可人工固定某个节点。
-- 实测可用的优质节点以静态指纹快照优先排入 AUTO；其余节点跨源交织抽样，覆盖整个节点池。节点可用性由客户端本地 url-test 决定。
+- 节点按来源跨源交织抽样，覆盖整个节点池；不再使用长期不刷新的静态优先节点名单。节点可用性由客户端本地 url-test 决定。
 
 核心原则：
 
@@ -41,9 +41,15 @@ GitHub Actions 每 3 小时重新发现、验证 Fine 节点并生成 `live_clas
 路由器同步也只认同一个 `live_clash.yaml` 地址。
 
 
+## 源健康快照的有效期与边界
+
+`source_health.json` 是由中国侧外部诊断生成的测量快照，并非 GitHub Actions 在构建时自动测得。生成器只接受带时区的 `as_of` 时间戳，且快照年龄不超过 36 小时；缺失、格式错误或过期的快照一律视为“未知”，不得把未测量来源计入健康来源数量。测量值为 0 的来源会在聚合前整体排除；未测量来源仍会进入后续五项服务筛选，但不会计入健康来源数量，并会触发来源补充搜索。
+
+这项机制能防止旧快照冒充当前健康状态，**不能自行生成新的中国侧测量结果**。要实现中国侧健康数据完全自动刷新，仍需有一个定期运行并更新此文件的中国侧诊断任务。
+
 ## 五项服务质量门槛
 
-发布前，GitHub Actions 使用仓库内下载的 Mihomo 核心，对候选节点逐一执行五项服务探测：Gemini、Google Play、YouTube、X、GitHub。只有五项探测均通过的节点才进入正式订阅；若没有节点全部通过，本轮构建失败并保留上一份订阅，不以降低标准换取节点数量。
+发布前，GitHub Actions 使用仓库内下载的 Mihomo 核心，经候选节点的代理出口逐一执行五项服务探测：Gemini、Google Play、YouTube、X、GitHub。只有五项探测均通过的节点才进入正式订阅；若没有节点全部通过，本轮构建失败并保留上一份订阅，不以降低标准换取节点数量。
 
 服务域名规则在中国大陆 GEOIP 直连规则之前，明确走 Fine：Gemini / Google API、Google Play、YouTube、X 和 GitHub。订阅文件仍是唯一的平面 Clash YAML，原订阅 URL 不变。路由器同步脚本会拒绝缺少这些服务路由规则的旧结构。
 

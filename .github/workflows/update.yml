@@ -14,7 +14,6 @@ on:
   push:
     branches:
       - main
-      - feat/terminal-quality-cdn-sync-20261207
   workflow_dispatch:
   pull_request:
     branches:

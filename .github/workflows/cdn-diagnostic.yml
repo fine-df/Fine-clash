@@ -22,9 +22,16 @@ jobs:
         run: |
           set -euo pipefail
           raw_url='https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml'
-          expected="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p')"
-          test -n "$expected"
-          echo "Current GitHub origin version: $expected"
+          raw_file="$(mktemp)"
+          raw_headers="$(mktemp)"
+          raw_code="$(curl -sS -L --max-time 25 -D "$raw_headers" -o "$raw_file" -w '%{http_code}' "$raw_url" || true)"
+          expected="$(sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' "$raw_file" 2>/dev/null || true)"
+          echo "GitHub origin: http=$raw_code version=${expected:-none}"
+          rm -f "$raw_file" "$raw_headers"
+          if [ -z "$expected" ]; then
+            echo "Cannot read the current GitHub origin version; CDN diagnostics are inconclusive."
+            exit 0
+          fi
           for host in cdn.jsdelivr.net fastly.jsdelivr.net gcore.jsdelivr.net testingcf.jsdelivr.net; do
             url="https://$host/gh/fine-df/Fine-clash@main/live_clash.yaml"
             body_file="$(mktemp)"

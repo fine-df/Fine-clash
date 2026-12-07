@@ -75,14 +75,13 @@ def test_auto_group_is_capped_for_shadowrocket_cellular():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
-def test_auto_uses_only_measured_live_nodes(monkeypatch):
-    # AUTO must contain only China-side measured-live nodes so Shadowrocket's
-    # import-time url-test never burns its timeout budget on dead members.
-    live = "deadbeef"
-    names = [f"X-ss-a-{live}", f"X-ss-b-{live}"] + [f"X-ss-{i}-0000000{i}" for i in range(10)]
-    monkeypatch.setattr(bf, "PRIORITY_NODE_HASHES", {live + "0" * 24})
+def test_auto_uses_first_quality_gated_nodes_and_is_capped():
+    # The generator now removes nodes that fail any required service check
+    # before building the profile; AUTO therefore uses the ordered quality-
+    # gated pool, capped for Shadowrocket import performance.
+    names = [f"X-ss-{i}-0000000{i}" for i in range(bf.MAX_AUTOTEST_NODES * 2)]
     groups = {g["name"]: g for g in bf.build_proxy_groups(names)}
-    assert groups["AUTO"]["proxies"] == [f"X-ss-a-{live}", f"X-ss-b-{live}"]
+    assert groups["AUTO"]["proxies"] == names[:bf.MAX_AUTOTEST_NODES]
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
@@ -241,6 +240,41 @@ def test_discover_sources_adopts_brand_new_repo_without_code_change(monkeypatch)
     assert len(found) == 1
     assert found[0]["url"] == repo_url
     assert found[0]["prefix"] == f"{bf.DISCOVERY_PREFIX}0-"
+
+
+def test_service_filter_requires_every_service():
+    nodes = [_node("A", "a.example"), _node("B", "b.example"), _node("C", "c.example")]
+    results = [
+        {"A": 120, "B": 130, "C": 140},  # Gemini
+        {"A": 110, "B": 120},            # Google Play
+        {"A": 100, "C": 130},            # YouTube
+        {"A": 150, "B": 160, "C": 170},  # X
+        {"A": 140, "B": 150, "C": 160},  # GitHub
+    ]
+    assert [n["name"] for n in bf.filter_nodes_by_service_results(nodes, results)] == ["A"]
+
+
+def test_service_filter_fails_closed_when_probe_result_is_missing():
+    nodes = [_node("A", "a.example")]
+    assert bf.filter_nodes_by_service_results(nodes, [{"A": 100}]) == []
+
+
+def test_required_service_domains_route_through_fine_before_cn_geoip():
+    cfg = bf.build_config([_node("A", "a.example")])
+    rules = cfg["rules"]
+    cn_index = rules.index("GEOIP,CN,DIRECT")
+    required = [
+        "DOMAIN-SUFFIX,gemini.google.com,Fine",
+        "DOMAIN-SUFFIX,play.google.com,Fine",
+        "DOMAIN-SUFFIX,youtube.com,Fine",
+        "DOMAIN-SUFFIX,x.com,Fine",
+        "DOMAIN-SUFFIX,github.com,Fine",
+    ]
+    for rule in required:
+        assert rule in rules
+        assert rules.index(rule) < cn_index
+    assert "DOMAIN-SUFFIX,github.com,DIRECT" not in rules
+    assert "DOMAIN-SUFFIX,raw.githubusercontent.com,DIRECT" not in rules
 
 
 def test_default_selection_uses_auto_url_test():

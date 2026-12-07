@@ -47,6 +47,9 @@ check_groups() {
     grep -q '  - DIRECT' "$f" || { echo "sync_fail_fine_no_direct"; return 1; }
     grep -q 'DOMAIN-SUFFIX,youtube.com,Fine' "$f" || { echo "sync_fail_no_video_rule"; return 1; }
     grep -q 'DOMAIN-SUFFIX,play.google.com,Fine' "$f" || { echo "sync_fail_no_store_rule"; return 1; }
+    grep -q 'DOMAIN-SUFFIX,gemini.google.com,Fine' "$f" || { echo "sync_fail_no_gemini_rule"; return 1; }
+    grep -q 'DOMAIN-SUFFIX,x.com,Fine' "$f" || { echo "sync_fail_no_x_rule"; return 1; }
+    grep -q 'DOMAIN-SUFFIX,github.com,Fine' "$f" || { echo "sync_fail_no_github_rule"; return 1; }
     grep -q 'DOMAIN-SUFFIX,cn,DIRECT' "$f" || { echo "sync_fail_no_cn_rule"; return 1; }
     grep -q 'DOMAIN-SUFFIX,qq.com,DIRECT' "$f" || { echo "sync_fail_no_qq_rule"; return 1; }
     grep -q 'DOMAIN-SUFFIX,mi.com,DIRECT' "$f" || { echo "sync_fail_no_xiaomi_rule"; return 1; }

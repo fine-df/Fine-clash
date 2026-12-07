@@ -39,3 +39,14 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 GitHub Actions 每 3 小时重新发现、验证 Fine 节点并生成 `live_clash.yaml`。只有最终配置通过结构校验和 Mihomo 配置测试后才发布；失败时保留上一份可用订阅。
 
 路由器同步也只认同一个 `live_clash.yaml` 地址。
+
+
+## 五项服务质量门槛
+
+发布前，GitHub Actions 使用仓库内下载的 Mihomo 核心，对候选节点逐一执行五项服务探测：Gemini、Google Play、YouTube、X、GitHub。只有五项探测均通过的节点才进入正式订阅；若没有节点全部通过，本轮构建失败并保留上一份订阅，不以降低标准换取节点数量。
+
+服务域名规则在中国大陆 GEOIP 直连规则之前，明确走 Fine：Gemini / Google API、Google Play、YouTube、X 和 GitHub。订阅文件仍是唯一的平面 Clash YAML，原订阅 URL 不变。路由器同步脚本会拒绝缺少这些服务路由规则的旧结构。
+
+终端 AUTO 仍由客户端本地 url-test 选择，间隔维持 300 秒；测速目标改为 YouTube 的 generate_204。它测量的是当前终端网络经节点访问 YouTube 测试端点的延迟，不是远端延迟。
+
+**边界说明：** 五项发布门槛是在 GitHub Actions runner 的出口网络环境中测试。节点在该环境通过，不构成对所有终端地区、运营商、账号状态或平台风控的绝对保证；终端本地 AUTO 负责按当前网络复测和选优。公开免费节点也无法保证长期可用。

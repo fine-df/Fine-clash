@@ -1,4 +1,4 @@
-# fine-clash-unified-v4 | fine-clash-version:20261207053048 | Fine=free-live-pool | CN->DIRECT | MATCH->Fine | schedule-refresh:true | client-urltest:true
+# fine-clash-unified-v4 | fine-clash-version:20261207054028 | Fine=free-live-pool | CN->DIRECT | MATCH->Fine | schedule-refresh:true | client-urltest:true
 mixed-port: 7890
 allow-lan: true
 bind-address: '*'
@@ -90,12 +90,13 @@ proxies:
   udp: true
   cipher: 2022-blake3-chacha20-poly1305
   password: 0F8GhH/jD27Oi+faV0xw4cNcv7VVSaXr5ZWdUxEePhE=
-- name: BN-ss-20323614448-7d805cf4
+- name: DS-ss-17816225438-a7278685
   type: ss
-  server: 203.236.144.48
+  server: 178.162.254.38
   port: 8388
   cipher: aes-256-gcm
-  password: NekoClaudeKorean2026!
+  password: itzvpn@321
+  udp: true
 - name: AU-trojan-freefreehoststore-dd2b50fe
   password: gkar06wxcx9xu4uw
   port: 443
@@ -163,28 +164,6 @@ proxies:
   tls: true
   grpc-opts:
     grpc-service-name: /grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo/
-- name: HW-ss-47254128109-2b5b9912
-  type: ss
-  server: 47.254.128.109
-  port: 443
-  cipher: 2022-blake3-chacha20-poly1305
-  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
-  udp: true
-- type: vmess
-  uuid: 60441548-b68e-43b2-8191-e3b884be4b3c
-  alterId: 0
-  cipher: auto
-  network: ws
-  name: LZ-vmess-1041701-3b27c214
-  server: 104.17.0.1
-  port: 8443
-  udp: true
-  tls: true
-  servername: v2ray1.dozapp.xyz
-  ws-opts:
-    path: /lMnsZUN4/
-    headers:
-      Host: v2ray1.dozapp.xyz
 - cipher: 2022-blake3-chacha20-poly1305
   udp: true
   password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
@@ -217,21 +196,6 @@ proxies:
   cipher: aes-256-gcm
   password: '123456'
   udp: true
-- name: HW-ss-4725417095-bf486ff3
-  type: ss
-  server: 47.254.170.95
-  port: 443
-  cipher: 2022-blake3-chacha20-poly1305
-  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
-  udp: true
-- name: SD-vless-17611483149-a7fa1dc8
-  type: vless
-  server: 176.114.83.149
-  port: 443
-  udp: true
-  uuid: 00000000-0000-0001-0000-000000000000
-  tls: true
-  servername: ybozcecwygfzwnshos.fcloudservices.site
 - name: DS-ss-15235121109-2ded85a2
   server: 15.235.121.109
   port: 8080
@@ -239,13 +203,6 @@ proxies:
   cipher: chacha20-ietf-poly1305
   password: bel7vxco6e742k9y
   udp: true
-- cipher: 2022-blake3-chacha20-poly1305
-  udp: true
-  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
-  name: BN-ss-82115698-3258bc30
-  type: ss
-  server: 8.211.56.98
-  port: 443
 - alterId: 0
   cipher: auto
   name: AU-vmess-3864138187-308d5411
@@ -277,12 +234,6 @@ proxies:
   server: 149.40.57.133
   type: ss
   udp: true
-- name: DS-ss-823831189-ca749f9c
-  server: 82.38.31.189
-  port: 8080
-  type: ss
-  cipher: chacha20-ietf-poly1305
-  password: k1dBOmOB4oqi7Ump37a1bQ
 - name: BN-ss-107151141233-2cf21eaa
   type: ss
   server: 107.151.141.233
@@ -295,6 +246,15 @@ proxies:
   port: 443
   cipher: 2022-blake3-chacha20-poly1305
   password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
+- name: DS-vmess-1422025142-1e4aa7a0
+  type: vmess
+  server: 142.202.51.42
+  port: 1270
+  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+  skip-cert-verify: true
+  tls: true
+  alterId: 0
+  cipher: auto
 - name: BN-ss-3424223669-71089509
   type: ss
   server: 34.242.236.69
@@ -356,21 +316,6 @@ proxies:
   cipher: chacha20-ietf-poly1305
   password: FDKQkKoUQwkcm4V4ysPLL894ZVevZujsBSw8iTzyRpdngc86FMNbWH18knxqgUJfRCTYMVZSSutTYYKTzjgfxttmLiACttBy
 - type: vless
-  name: DS-vless-xraydmr3b3hycalmmaple7cl-ff496794
-  server: xray-dmr3b3hy-calm-maple-7.cloady.io
-  port: 443
-  uuid: 06a5afa1-2bbc-a5d1-1770-becd1089c636
-  udp: true
-  tls: true
-  servername: xray-dmr3b3hy-calm-maple-7.cloady.io
-  sni: xray-dmr3b3hy-calm-maple-7.cloady.io
-  skip-cert-verify: false
-  network: ws
-  ws-opts:
-    path: /0175469f14317d82
-    headers:
-      Host: xray-dmr3b3hy-calm-maple-7.cloady.io
-- type: vless
   name: HW-vless-onealpheratzzorg-569d3f15
   server: one.alpheratzz.org
   port: 8443
@@ -388,19 +333,6 @@ proxies:
   server: 82.110.60.9
   type: ss
   udp: true
-- name: DS-vless-104241545-ed638878
-  type: vless
-  network: ws
-  server: 104.24.154.5
-  port: 8443
-  uuid: bc591bd5-3fc9-9f3e-b194-939100000004
-  servername: flow-turbo-727.deloy10120.workers.dev
-  skip-cert-verify: false
-  tls: true
-  udp: true
-  ws-opts:
-    headers:
-      Host: flow-turbo-727.deloy10120.workers.dev
 - servername: xmfhlpy.com
   cipher: auto
   alterId: 0
@@ -437,6 +369,18 @@ proxies:
   server: 8.216.8.0
   type: ss
   udp: true
+- name: DS-vless-1726415219-23b5cc4b
+  type: vless
+  network: ws
+  server: 172.64.152.19
+  port: 443
+  uuid: 4e4f1f70-5e56-4a76-bb9d-db087f4690c4
+  servername: jp3.yohototo.top
+  tls: true
+  ws-opts:
+    headers:
+      Host: jp3.yohototo.top
+    path: /tyxyws
 - cipher: aes-128-gcm
   name: AU-ss-jpa123069xyz-9e0b2298
   password: Bwlqh7GcFB
@@ -458,13 +402,6 @@ proxies:
     headers:
       Host: guanwang.awsno.com
     path: /hls/cctv5phd.m3u8
-- cipher: aes-256-gcm
-  name: AU-ss-82169154-ff1f6071
-  password: '123456'
-  port: 5555
-  server: 8.216.9.154
-  type: ss
-  udp: true
 - name: DS-vless-10417145145-42838ca4
   type: vless
   network: ws
@@ -522,6 +459,12 @@ proxies:
     headers:
       Host: guanwang.awsno.com
     path: /hls/cctv5phd.m3u8
+- name: BN-ss-517949116-5f87e1c0
+  type: ss
+  server: 51.79.49.116
+  port: 8882
+  cipher: aes-256-gcm
+  password: kDWvXYZoTBcGkC4
 - cipher: aes-256-cfb
   name: AU-ss-33612211-1cbebe04
   password: amazonskr05
@@ -541,13 +484,6 @@ proxies:
     headers:
       Host: sdf23g-billowing-moon-348e.mzm468gc.workers.dev
     path: /
-- cipher: aes-256-gcm
-  udp: true
-  password: '123456'
-  name: BN-ss-820922190-dec2d5a6
-  type: ss
-  server: 8.209.221.90
-  port: 5555
 - cipher: aes-256-cfb
   name: AU-ss-13124183182-333ec30d
   password: amazonskr05
@@ -622,13 +558,6 @@ proxies:
     headers:
       Host: farsnewsir.pages.dev
     path: /
-- cipher: chacha20-ietf-poly1305
-  udp: true
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  name: BN-ss-823831219-5fb09cae
-  type: ss
-  server: 82.38.31.219
-  port: 8080
 - cipher: rc4-md5
   name: AU-ss-1281186132-fa1410fa
   password: 14fFPrbezE3HDZzsMOr6
@@ -932,20 +861,6 @@ proxies:
   type: ss
   server: 8.209.72.224
   port: 443
-- name: DS-trojan-pmeaconscriptstore-02af1c00
-  network: ws
-  password: DEVV-ACON
-  port: 443
-  server: pme.acon-script.store
-  skip-cert-verify: false
-  sni: pme.acon-script.store
-  type: trojan
-  udp: true
-  ws-opts:
-    headers:
-      User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/55.0.2883.87 Safari/537.36
-    path: /acon-trojan-ws
 - name: DS-ss-3814366146-d9424b5b
   server: 38.143.66.146
   port: 19999
@@ -960,16 +875,22 @@ proxies:
   cipher: chacha20-ietf-poly1305
   password: vuguVfag2Zt5GjVeOGAp4A
   udp: true
-- name: DS-ss-47742429-5e646558
-  type: ss
-  server: 47.74.24.29
-  port: 5555
-  cipher: aes-256-gcm
-  password: '123456'
+- cipher: 2022-blake3-chacha20-poly1305
   udp: true
+  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
+  name: BN-ss-822083202-b2b4fd4f
+  type: ss
+  server: 8.220.83.202
+  port: 443
 - name: BN-ss-822083236-e2297c05
   type: ss
   server: 8.220.83.236
+  port: 443
+  cipher: 2022-blake3-chacha20-poly1305
+  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
+- name: BN-ss-47245160112-da4ded83
+  type: ss
+  server: 47.245.160.112
   port: 443
   cipher: 2022-blake3-chacha20-poly1305
   password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
@@ -1006,28 +927,39 @@ proxies:
   type: vless
   udp: true
   uuid: 27c5483f-17f4-48ae-9a04-def53d88440d
-- name: DS-ss-82167248-cfe1fadf
-  type: ss
-  server: 8.216.7.248
-  port: 5555
-  cipher: aes-256-gcm
-  password: '123456'
-  udp: true
 - name: BN-ss-3424579222-fe32115b
   type: ss
   server: 34.245.79.222
   port: 443
   cipher: 2022-blake3-chacha20-poly1305
   password: 0F8GhH/jD27Oi+faV0xw4cNcv7VVSaXr5ZWdUxEePhE=
+- name: BN-ss-820910654-9b943040
+  type: ss
+  server: 8.209.106.54
+  port: 443
+  cipher: 2022-blake3-chacha20-poly1305
+  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
+- name: BN-ss-82113120-c44aae34
+  type: ss
+  server: 8.211.31.20
+  port: 443
+  cipher: 2022-blake3-chacha20-poly1305
+  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
 - name: BN-ss-821150195-f32fc870
   type: ss
   server: 8.211.50.195
   port: 443
   cipher: 2022-blake3-chacha20-poly1305
   password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
-- name: BN-ss-47919133-b630f934
+- name: BN-ss-47254167157-3048f674
   type: ss
-  server: 47.91.91.33
+  server: 47.254.167.157
+  port: 443
+  cipher: 2022-blake3-chacha20-poly1305
+  password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
+- name: BN-ss-822090125-39a58ab5
+  type: ss
+  server: 8.220.90.125
   port: 443
   cipher: 2022-blake3-chacha20-poly1305
   password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
@@ -1054,14 +986,6 @@ proxies:
   port: 1080
   cipher: aes-256-gcm
   password: tQEAA77-kx0ciqh-3lu_pIlD
-- alterId: 0
-  cipher: auto
-  name: AU-vmess-1498823202-5468a28d
-  port: 18000
-  server: 149.88.23.202
-  type: vmess
-  udp: true
-  uuid: f8c8dc3d-0d37-46b0-8b34-a7232882fcfe
 - alterId: 0
   cipher: auto
   name: AU-vmess-1498810751-8903cd92
@@ -1157,16 +1081,6 @@ proxies:
   server: 8.216.9.151
   type: ss
   udp: true
-- name: DS-vless-demsnwelnaxir-d9178d1c
-  type: vless
-  server: demsn.welnax.ir
-  port: 9443
-  uuid: 7a46821a-fbd6-36e8-6a92-31b25d114920
-  servername: demsn.welnax.ir
-  skip-cert-verify: false
-  tls: true
-  udp: true
-  flow: xtls-rprx-vision
 - cipher: aes-256-gcm
   name: AU-ss-82161719-68d50599
   password: '123456'
@@ -1281,14 +1195,6 @@ proxies:
   server: 38.128.66.32
   type: ss
   udp: true
-- name: BN-vless-baza221wbapnru-060e92e4
-  type: vless
-  server: baza221.wba-pn.ru
-  port: 443
-  uuid: 62713f49-9138-410b-b249-7a53c843c5d2
-  network: ws
-  tls: true
-  servername: baza221.wba-pn.ru
 - cipher: aes-256-gcm
   name: AU-ss-216106178169-4d22f398
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -1353,6 +1259,13 @@ proxies:
   sni: matrix.phonicsindia.mobi
   type: trojan
   udp: true
+- type: ss
+  cipher: aes-256-gcm
+  password: cdBIDV42DCwnfIN
+  name: LZ-ss-517985185-c4e84cf8
+  server: 51.79.85.185
+  port: 8118
+  udp: true
 - name: DS-vless-1792541668-4a3e7c4a
   type: vless
   network: grpc
@@ -1363,21 +1276,6 @@ proxies:
   tls: true
   grpc-opts:
     grpc-service-name: /grpc.reflection.v1alpha.ServerReflection/ServerReflectionInfo/
-- type: vmess
-  uuid: ee716238-0808-4db5-a6be-145dab475114
-  alterId: 0
-  cipher: auto
-  network: ws
-  name: LZ-vmess-20412225226-4e16e769
-  server: 204.12.225.226
-  port: 443
-  udp: true
-  tls: true
-  servername: avgobeat.org
-  ws-opts:
-    path: /linkvws
-    headers:
-      Host: avgobeat.org
 - name: DS-vmess-avgobeatorg-14938719
   type: vmess
   network: ws
@@ -1514,25 +1412,18 @@ proxies:
   server: 8.209.222.150
   type: ss
   udp: true
-- cipher: aes-256-gcm
-  name: AU-ss-821117460-6f804459
-  password: '123456'
-  port: 5555
-  server: 8.211.174.60
+- name: DS-ss-821616102-9d23fa11
   type: ss
+  server: 8.216.16.102
+  port: 5555
+  cipher: aes-256-gcm
+  password: '123456'
   udp: true
 - cipher: 2022-blake3-aes-256-gcm
   name: AU-ss-1291505974-7fc97512
   password: sUR6Ny8Y6PSvHhl/DUxconwxg6VZyFdsdfaVCvEatJo=:7bTEhHgpErKiRjE1ega+H6pcpJsNLFB0CjQseujAHrA=
   port: 14384
   server: 129.150.59.74
-  type: ss
-  udp: true
-- cipher: aes-256-cfb
-  name: AU-ss-47250219141-9e545c21
-  password: amazonskr05
-  port: 443
-  server: 47.250.219.141
   type: ss
   udp: true
 - name: DS-vmess-vlessefsonwontech-be4305ff
@@ -1656,15 +1547,6 @@ proxies:
   server: 202.50.253.45
   type: ss
   udp: true
-- name: DS-vless-static2371526246clientsy-f2bbbcbf
-  type: vless
-  server: static.237.152.62.46.clients.your-server.de
-  port: 8009
-  uuid: d5d738da-85e7-5ed0-fad0-491488c77ccf
-  servername: hy.cksurge.ir
-  skip-cert-verify: false
-  tls: true
-  udp: true
 - cipher: chacha20-ietf-poly1305
   name: AU-ss-23162152245-f4f6d79b
   password: ySGkGhr2sKHV
@@ -1718,29 +1600,6 @@ proxies:
   sni: www.go…
   type: trojan
   udp: true
-- alpn:
-  - http/1.1
-  name: DS-vless-5235344-d4251667
-  network: ws
-  port: 443
-  server: 5.23.53.44
-  servername: baza221.wba-pn.ru
-  tls: true
-  type: vless
-  uuid: 62713f49-9138-410b-b249-7a53c843c5d2
-  ws-opts:
-    path: /
-- name: DS-vless-10418109147-5f66a335
-  type: vless
-  network: ws
-  server: 104.18.109.147
-  port: 2052
-  uuid: c29d39bd-92a4-45db-bb61-56013998617c
-  tls: false
-  ws-opts:
-    headers:
-      Host: www.speedtest.net.www.1google.com.bing.com.visa.com.tls.xv98.ip-ddns.com
-    path: /Telegram-XV2ry2?ed=2048
 - type: vmess
   uuid: 1100b632-d82f-4427-ae6b-608cbeb48d46
   alterId: 0
@@ -1794,6 +1653,12 @@ proxies:
   type: vless
   udp: true
   uuid: 03fcc618-b93d-6796-6aed-8a38c975d581
+- name: DS-ss-431105359-2e3b38dd
+  server: 43.110.53.59
+  port: 443
+  type: ss
+  cipher: aes-256-cfb
+  password: amazonskr05
 - name: AU-vless-45138100248-701c36a5
   port: 10443
   server: 45.138.100.248
@@ -1846,6 +1711,12 @@ proxies:
     headers:
       Host: 321dfbc6.uir-9i6.pages.dev
     path: /
+- cipher: aes-256-gcm
+  name: DS-ss-94156250148-840245ce
+  password: RexnBgU7EV5ADxG
+  port: 7001
+  server: 94.156.250.148
+  type: ss
 - name: DS-ss-108181133138-d91055d2
   server: 108.181.133.138
   port: 443
@@ -1866,16 +1737,6 @@ proxies:
   port: 5555
   server: 8.216.8.185
   type: ss
-  udp: true
-- alpn:
-  - h2
-  name: DS-trojan-15919424698-44210713
-  password: 5GLNLmNZFM
-  port: 8443
-  server: 159.194.246.98
-  skip-cert-verify: false
-  sni: 159.194.246.98
-  type: trojan
   udp: true
 - name: DS-ss-15204247206-67b6bd5a
   type: ss
@@ -1911,13 +1772,16 @@ proxies:
   cipher: chacha20-ietf-poly1305
   password: gpw3chbi1bquce0s
   udp: true
-- name: DS-trojan-15919424698-93e93e39
-  server: 159.194.246.98
-  port: 2053
-  type: trojan
-  password: 5GLNLmNZFM
-  sni: 159.194.246.98
-  skip-cert-verify: false
+- type: vmess
+  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+  alterId: 0
+  cipher: auto
+  name: LZ-vmess-1544719225-abc6186e
+  server: 154.47.19.225
+  port: 1270
+  udp: true
+  tls: true
+  servername: xmfhlpy.com
 - name: DS-ss-13819789234-5bccf1db
   server: 138.197.89.234
   port: 28960
@@ -1959,6 +1823,14 @@ proxies:
   cipher: aes-256-gcm
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   udp: true
+- alterId: 0
+  cipher: auto
+  name: AU-vmess-381101246-ac0f4f30
+  port: 18000
+  server: 38.110.1.246
+  type: vmess
+  udp: true
+  uuid: f8c8dc3d-0d37-46b0-8b34-a7232882fcfe
 - name: DS-ss-18410710678-0b23b66d
   type: ss
   server: 184.107.106.78
@@ -1966,6 +1838,14 @@ proxies:
   cipher: aes-256-gcm
   password: itzvpn@321
   udp: true
+- alterId: 0
+  cipher: none
+  name: AU-vmess-381101246-6b377afe
+  port: 18000
+  server: 38.110.1.246
+  type: vmess
+  udp: true
+  uuid: f8c8dc3d-0d37-46b0-8b34-a7232882fcfe
 - alterId: 0
   cipher: auto
   name: AU-vmess-3812866212-006b5050
@@ -1994,13 +1874,6 @@ proxies:
   type: vmess
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
-- cipher: chacha20-ietf-poly1305
-  name: DS-ss-1989853130-985731cd
-  password: eDfN7SODQceIOmIAbtJJtK
-  port: 443
-  server: 198.98.53.130
-  type: ss
-  udp: true
 - alterId: 0
   cipher: auto
   name: AU-vmess-3864138187-7bfafbe4
@@ -2054,14 +1927,6 @@ proxies:
   type: vmess
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
-- name: DS-trojan-15919424698-324ca81b
-  password: 5GLNLmNZFM
-  port: 2083
-  server: 159.194.246.98
-  skip-cert-verify: false
-  sni: 159.194.246.98
-  type: trojan
-  udp: true
 - alterId: 0
   cipher: auto
   name: AU-vmess-167886337-a14f5dac
@@ -2091,13 +1956,6 @@ proxies:
   type: vmess
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
-- name: DS-ss-8209253213-01b1a4d4
-  server: 8.209.253.213
-  port: 5555
-  type: ss
-  cipher: aes-256-gcm
-  password: '123456'
-  udp: true
 - cipher: aes-256-gcm
   name: AU-ss-8216941-a37e3001
   password: '123456'
@@ -2126,12 +1984,12 @@ proxies:
   server: 138.197.141.58
   type: ss
   udp: true
-- type: ss
-  cipher: chacha20-ietf-poly1305
-  password: LNc9h/4NA9Q6ZHNeYHoT5X/fR9aoE9KQR1SWhVDHBog=
-  name: LZ-ss-13049189158-960ef2bf
-  server: 130.49.189.158
-  port: 43558
+- cipher: aes-256-gcm
+  name: AU-ss-82163160-71e876fa
+  password: '123456'
+  port: 5555
+  server: 8.216.3.160
+  type: ss
   udp: true
 - name: DS-ss-108181122170-1f104cb9
   server: 108.181.122.170
@@ -2147,20 +2005,6 @@ proxies:
   server: 8.216.9.15
   type: ss
   udp: true
-- name: DS-vless-38107236166-f4d73548
-  type: vless
-  network: ws
-  server: 38.107.236.166
-  port: 8443
-  uuid: 48572af1-d091-457b-a86e-4a457e99927f
-  servername: 3h-unitedstates3.09vpn.com
-  skip-cert-verify: true
-  tls: true
-  udp: true
-  ws-opts:
-    headers:
-      Host: 3h-unitedstates3.09vpn.com
-    path: /vless/
 - cipher: aes-256-gcm
   name: AU-ss-1498810673-a7657d54
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -2198,6 +2042,13 @@ proxies:
   port: 8080
   server: 138.199.42.68
   type: ss
+  udp: true
+- name: DS-ss-82161752-86c3defc
+  server: 8.216.17.52
+  port: 5555
+  type: ss
+  cipher: aes-256-gcm
+  password: '123456'
   udp: true
 - cipher: aes-256-gcm
   name: AU-ss-389110757-3a27a702
@@ -2249,26 +2100,12 @@ proxies:
   cipher: aes-256-gcm
   password: '123456'
   udp: true
-- type: trojan
-  password: 5GLNLmNZFM
-  name: LZ-trojan-15919424698-b94ed4a3
-  server: 159.194.246.98
-  port: 2095
-  udp: true
-  sni: 159.194.246.98
 - cipher: aes-256-gcm
   name: AU-ss-15204246111-09368db6
   password: lGqs95QkFHo2NV
   port: 5498
   server: 15.204.246.111
   type: ss
-  udp: true
-- name: DS-ss-8216710-53e73b36
-  type: ss
-  server: 8.216.7.10
-  port: 6666
-  cipher: aes-256-gcm
-  password: '123456'
   udp: true
 - cipher: aes-256-gcm
   name: AU-ss-79127184104-170b4305
@@ -2291,6 +2128,13 @@ proxies:
   server: 202.50.253.99
   type: ss
   udp: true
+- name: DS-ss-4724532129-c407ff87
+  server: 47.245.32.129
+  port: 5555
+  type: ss
+  cipher: aes-256-gcm
+  password: '123456'
+  udp: true
 - cipher: chacha20-ietf-poly1305
   name: AU-ss-89125151127-26acb26f
   password: 2RXtncRmxOCPnNJvr9E2Ko
@@ -2312,6 +2156,13 @@ proxies:
   server: 202.50.253.63
   type: ss
   udp: true
+- name: DS-ss-477417125-bc46e4dc
+  type: ss
+  server: 47.74.17.125
+  port: 5555
+  cipher: aes-256-gcm
+  password: '123456'
+  udp: true
 - cipher: chacha20-ietf-poly1305
   name: AU-ss-19329139235-2984232e
   password: oZIoA69Q8yhcQV8ka3Pa3A
@@ -2319,18 +2170,24 @@ proxies:
   server: 193.29.139.235
   type: ss
   udp: true
-- name: DS-vless-84235244108-8b0d4b75
-  type: vless
-  network: ws
+- name: DS-ss-477440243-2347f0af
+  type: ss
+  server: 47.74.40.243
+  port: 5555
+  cipher: aes-256-gcm
+  password: '123456'
+  udp: true
+- type: vless
+  uuid: 39947382-3212-41c9-bc3a-589574ac8b23
+  name: LZ-vless-84235244108-ae4054d6
   server: 84.235.244.108
   port: 22573
-  uuid: 39947382-3212-41c9-bc3a-589574ac8b23
-  servername: uae.unixzone.us
-  tls: false
+  udp: true
+  network: ws
   ws-opts:
+    path: /
     headers:
       Host: uae.unixzone.us
-    path: /
 - name: DS-ss-9521520118-a2c121e6
   server: 95.215.201.18
   port: 19999
@@ -2395,6 +2252,13 @@ proxies:
   cipher: chacha20-ietf-poly1305
   password: fuckfuckxjpgfw
   udp: true
+- name: DS-ss-823831176-84172dd9
+  server: 82.38.31.176
+  port: 8080
+  type: ss
+  cipher: chacha20-ietf-poly1305
+  password: k1dBOmOB4oqi7Ump37a1bQ
+  udp: true
 - cipher: aes-256-gcm
   name: DS-ss-19310811698-081cce30
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -2408,12 +2272,6 @@ proxies:
   type: vless
   udp: true
   uuid: 9cb270cb-c2c2-4a1b-bd89-6da68541f51f
-- name: DS-ss-823831190-7d272c89
-  server: 82.38.31.190
-  port: 8080
-  type: ss
-  cipher: chacha20-ietf-poly1305
-  password: k1dBOmOB4oqi7Ump37a1bQ
 - name: DS-ss-823831156-c74222b3
   server: 82.38.31.156
   port: 8080
@@ -2554,6 +2412,17 @@ proxies:
   type: vmess
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+- name: DS-vless-951287179-555fef5b
+  type: vless
+  network: ws
+  server: 95.128.71.79
+  port: 14430
+  uuid: 8cef7621-c6f0-486e-b51d-59c30c5b0b25
+  tls: false
+  ws-opts:
+    headers:
+      Host: 95.128.71.79
+    path: /vless
 - alterId: 0
   cipher: auto
   name: AU-vmess-167886339-26f20f78
@@ -2706,6 +2575,12 @@ proxies:
   type: vmess
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+- name: DS-ss-823831217-756409cf
+  server: 82.38.31.217
+  port: 8080
+  type: ss
+  cipher: chacha20-ietf-poly1305
+  password: k1dBOmOB4oqi7Ump37a1bQ
 - alterId: 0
   cipher: auto
   name: AU-vmess-17211136126-99e31a4d
@@ -2760,13 +2635,6 @@ proxies:
   type: ss
   udp: true
 - cipher: aes-256-gcm
-  name: AU-ss-82161555-d8c0d390
-  password: '123456'
-  port: 5555
-  server: 8.216.15.55
-  type: ss
-  udp: true
-- cipher: aes-256-gcm
   name: AU-ss-82161530-dae9b228
   password: '123456'
   port: 5555
@@ -2805,12 +2673,12 @@ proxies:
   server: 79.110.53.169
   type: ss
   udp: true
-- name: DS-ss-823831184-c62537e8
-  server: 82.38.31.184
-  port: 8080
-  type: ss
-  cipher: chacha20-ietf-poly1305
+- cipher: chacha20-ietf-poly1305
+  name: DS-ss-823831216-a2ea0f77
   password: k1dBOmOB4oqi7Ump37a1bQ
+  port: 8080
+  server: 82.38.31.216
+  type: ss
 - cipher: chacha20-ietf-poly1305
   name: AU-ss-6722073247-33ee9200
   password: DGjtV63aPW3E
@@ -2831,25 +2699,11 @@ proxies:
   server: 47.250.217.116
   type: ss
   udp: true
-- name: DS-ss-821617189-790a2047
-  server: 8.216.17.189
-  port: 5555
-  type: ss
-  cipher: aes-256-gcm
-  password: '123456'
-  udp: true
 - cipher: rc4-md5
   name: AU-ss-1071555751-7b4e513b
   password: 14fFPrbezE3HDZzsMOr6
   port: 8080
   server: 107.155.57.51
-  type: ss
-  udp: true
-- cipher: chacha20-ietf-poly1305
-  name: DS-ss-823831185-aefbb25e
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  port: 8080
-  server: 82.38.31.185
   type: ss
   udp: true
 - cipher: chacha20-ietf-poly1305
@@ -2859,26 +2713,33 @@ proxies:
   server: 108.181.9.202
   type: ss
   udp: true
-- name: DS-vmess-1041601-1ea199e8
-  type: vmess
-  network: ws
-  server: 104.16.0.1
-  port: 8443
-  uuid: 60441548-b68e-43b2-8191-e3b884be4b3c
-  skip-cert-verify: true
-  tls: true
-  alterId: 0
-  cipher: auto
-  ws-opts:
-    headers:
-      Host: v2ray1.dozapp.xyz
-    path: /lMnsZUN4/
 - cipher: aes-256-gcm
   name: AU-ss-19315116018-f05a9d4d
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
   port: 19999
   server: 193.151.160.18
   type: ss
+  udp: true
+- name: DS-ss-19329139212-91c951b1
+  type: ss
+  server: 193.29.139.212
+  port: 8080
+  cipher: chacha20-ietf-poly1305
+  password: QCXDxuDlTTMD7jtgHUjIoj
+  udp: true
+- cipher: aes-256-gcm
+  name: AU-ss-1721113872-687d531e
+  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
+  port: 19999
+  server: 172.111.38.72
+  type: ss
+  udp: true
+- name: DS-ss-8216748-ff52b9c5
+  type: ss
+  server: 8.216.7.48
+  port: 5555
+  cipher: aes-256-gcm
+  password: '123456'
   udp: true
 - cipher: aes-256-gcm
   name: AU-ss-389110039-d7b47f0a
@@ -2936,20 +2797,6 @@ proxies:
   server: 202.50.253.72
   type: ss
   udp: true
-- name: DS-vmess-104215784-450a0bb6
-  type: vmess
-  network: ws
-  server: 104.21.57.84
-  port: 8443
-  uuid: 60441548-b68e-43b2-8191-e3b884be4b3c
-  skip-cert-verify: true
-  tls: true
-  alterId: 0
-  cipher: auto
-  ws-opts:
-    headers:
-      Host: v2ray1.dozapp.xyz
-    path: /lMnsZUN4/
 - cipher: aes-256-gcm
   name: AU-ss-2316215222-73f9e126
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -2970,13 +2817,6 @@ proxies:
   type: ss
   cipher: aes-256-gcm
   password: '123456'
-  udp: true
-- cipher: chacha20-ietf-poly1305
-  name: AU-ss-823831186-a56f536c
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  port: 8080
-  server: 82.38.31.186
-  type: ss
   udp: true
 - cipher: aes-256-gcm
   name: AU-ss-1512411936-abe6f398
@@ -3049,13 +2889,6 @@ proxies:
   server: 185.164.175.81
   type: ss
   udp: true
-- name: DS-ss-823831220-bd4c710b
-  type: ss
-  server: 82.38.31.220
-  port: 8080
-  cipher: chacha20-ietf-poly1305
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  udp: true
 - cipher: 2022-blake3-chacha20-poly1305
   name: AU-ss-821163223-7d85517d
   password: 8yO3ANWefuuGs1lRKXECQA1FEhxlWFV2ppQMcBaZo5Y=
@@ -3077,13 +2910,6 @@ proxies:
     headers:
       Host: avgobeat.org
     path: /linkvws
-- name: DS-ss-821113130-37e73d99
-  server: 8.211.131.30
-  port: 5555
-  type: ss
-  cipher: aes-256-gcm
-  password: '123456'
-  udp: true
 - name: DS-ss-823831157-823a6952
   type: ss
   server: 82.38.31.157
@@ -3110,12 +2936,6 @@ proxies:
   port: 8080
   server: 82.38.31.46
   type: ss
-- cipher: chacha20-ietf-poly1305
-  name: DS-ss-5712911316-c93cd9ee
-  password: NcAXc0UZI6yQJE1p8QmOv8
-  port: 8388
-  server: 57.129.113.16
-  type: ss
 - name: AU-vless-1984615261-3bb53450
   port: 8444
   server: 198.46.152.61
@@ -3125,26 +2945,6 @@ proxies:
   type: vless
   udp: true
   uuid: 20c84c6b-a290-4509-a61f-df91a053f6d6
-- cipher: aes-256-gcm
-  name: DS-ss-51222155113-eb11f87a
-  password: Y6R9pAtvxxzmGC
-  port: 5601
-  server: 51.222.155.113
-  type: ss
-- name: DS-vmess-17267161144-058c6a8a
-  type: vmess
-  network: ws
-  server: 172.67.161.144
-  port: 8443
-  uuid: 60441548-b68e-43b2-8191-e3b884be4b3c
-  skip-cert-verify: true
-  tls: true
-  alterId: 0
-  cipher: auto
-  ws-opts:
-    headers:
-      Host: v2ray1.dozapp.xyz
-    path: /lMnsZUN4/
 - name: DS-ss-13820118965-5727626d
   server: 138.201.189.65
   port: 1080
@@ -3206,19 +3006,12 @@ proxies:
   server: 47.91.2.13
   type: ss
   udp: true
-- name: DS-ss-19329139223-a554ab29
-  server: 193.29.139.223
-  port: 8080
+- name: DS-ss-821618139-5d326368
+  server: 8.216.18.139
+  port: 5555
   type: ss
-  cipher: chacha20-ietf-poly1305
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  udp: true
-- cipher: chacha20-ietf-poly1305
-  name: DS-ss-823831187-fcdd727c
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  port: 8080
-  server: 82.38.31.187
-  type: ss
+  cipher: aes-256-gcm
+  password: '123456'
   udp: true
 - name: AU-vless-188132174237-767eda81
   port: 44309
@@ -3265,12 +3058,28 @@ proxies:
   port: 443
   server: 108.181.121.170
   type: ss
+- alterId: 0
+  cipher: none
+  name: AU-vmess-389110749-5d579ac8
+  port: 18000
+  server: 38.91.107.49
+  type: vmess
+  udp: true
+  uuid: f8c8dc3d-0d37-46b0-8b34-a7232882fcfe
 - name: DS-ss-823831191-cc9ea1f5
   server: 82.38.31.191
   port: 8080
   type: ss
   cipher: chacha20-ietf-poly1305
   password: k1dBOmOB4oqi7Ump37a1bQ
+- alterId: 0
+  cipher: auto
+  name: AU-vmess-389110749-af6b62b3
+  port: 18000
+  server: 38.91.107.49
+  type: vmess
+  udp: true
+  uuid: f8c8dc3d-0d37-46b0-8b34-a7232882fcfe
 - name: DS-ss-82383135-b748fd41
   server: 82.38.31.35
   port: 8080
@@ -3327,6 +3136,12 @@ proxies:
   type: vmess
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+- cipher: chacha20-ietf-poly1305
+  name: DS-ss-823831178-a949a550
+  password: k1dBOmOB4oqi7Ump37a1bQ
+  port: 8080
+  server: 82.38.31.178
+  type: ss
 - alterId: 0
   cipher: auto
   name: AU-vmess-389110784-56402bce
@@ -3338,6 +3153,12 @@ proxies:
   type: vmess
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+- cipher: aes-256-gcm
+  name: DS-ss-167176422-5bfd7b9d
+  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
+  port: 19999
+  server: 167.17.64.22
+  type: ss
 - alterId: 0
   cipher: auto
   name: AU-vmess-3891106182-32f9c632
@@ -3418,12 +3239,6 @@ proxies:
   type: ss
   udp: true
 - cipher: aes-256-gcm
-  name: DS-ss-21317692148-e72b9a7f
-  password: DgMywXKqojHXeuXY8hOJaYGPFcjweCIJeD5cdg/cUUY=
-  port: 40647
-  server: 213.176.92.148
-  type: ss
-- cipher: aes-256-gcm
   name: AU-ss-821619169-f6e3ac26
   password: '123456'
   port: 5555
@@ -3475,6 +3290,13 @@ proxies:
   server: 68.183.227.45
   type: ss
   udp: true
+- name: DS-ss-levikoch2524shopinggggir-8a1cecec
+  server: leviko-ch2524.shopingggg.ir
+  port: 19999
+  type: ss
+  cipher: aes-256-gcm
+  password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
+  udp: true
 - cipher: aes-256-gcm
   name: AU-ss-821618170-a97d3d9c
   password: '123456'
@@ -3482,6 +3304,18 @@ proxies:
   server: 8.216.18.170
   type: ss
   udp: true
+- name: DS-trojan-wwwwtoorg-a0837b65
+  type: trojan
+  network: ws
+  server: www.wto.org
+  port: 8443
+  password: ec1fa47d-4eac-4b3f-8cae-4a2982d43e2f
+  skip-cert-verify: true
+  sni: jiangjc.pages.dev
+  ws-opts:
+    headers:
+      Host: jiangjc.pages.dev
+    path: /
 - cipher: aes-256-gcm
   name: AU-ss-15204247244-eee1099f
   password: pKEW8JPByTVTLtM
@@ -3605,13 +3439,16 @@ proxies:
     headers:
       Host: levikoconfig.levikogjgfdd.ir
     path: /
-- cipher: chacha20-ietf-poly1305
-  name: AU-ss-823831182-1df5a158
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  port: 8080
-  server: 82.38.31.182
-  type: ss
+- name: DS-vmess-23162152127-2ac0770b
+  type: vmess
+  server: 23.162.152.127
+  port: 1270
+  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+  alterId: 0
+  cipher: auto
   udp: true
+  tls: true
+  servername: xmfhlpy.com
 - cipher: 2022-blake3-chacha20-poly1305
   name: AU-ss-1071511415-1aafbd8a
   password: hoP8ftzPtTdmxjHsMrlUUfttNki14By/4IjOBl8mF0o=
@@ -3754,20 +3591,6 @@ proxies:
   type: vless
   udp: true
   uuid: 03fcc618-b93d-6796-6aed-8a38c975d581
-- name: DS-vless-104161072-57f80c74
-  type: vless
-  network: ws
-  server: 104.16.10.72
-  port: 443
-  uuid: 4e4f1f70-5e56-4a76-bb9d-db087f4690c4
-  servername: jp3.yohototo.top
-  skip-cert-verify: false
-  tls: true
-  udp: true
-  ws-opts:
-    headers:
-      Host: jp3.yohototo.top
-    path: /tyxyws
 - cipher: chacha20-ietf-poly1305
   name: DS-ss-102133165160-ed0a2f59
   password: Xsy8Ox4yOV3xLlpxtjzs3X
@@ -3995,13 +3818,6 @@ proxies:
   udp: true
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
 - cipher: aes-256-gcm
-  name: AU-ss-8216619-3f21ab70
-  password: '123456'
-  port: 5555
-  server: 8.216.6.19
-  type: ss
-  udp: true
-- cipher: aes-256-gcm
   name: AU-ss-82161494-027a604b
   password: '123456'
   port: 5555
@@ -4029,11 +3845,11 @@ proxies:
   server: 68.183.235.240
   type: ss
   udp: true
-- cipher: aes-256-gcm
-  name: AU-ss-8216383-5323487f
-  password: '123456'
-  port: 5555
-  server: 8.216.3.83
+- cipher: chacha20-ietf-poly1305
+  name: AU-ss-1948741228-99d290c1
+  password: JU2q16VbzePsdasZEbPXWT
+  port: 443
+  server: 194.87.41.228
   type: ss
   udp: true
 - cipher: rc4-md5
@@ -4083,20 +3899,6 @@ proxies:
   password: A6034C4106C14A54EBB79A3F9B843297
   port: 23331
   server: 198.46.171.187
-  type: ss
-  udp: true
-- cipher: chacha20-ietf-poly1305
-  name: AU-ss-levikode7001shopinggggir-2a21ee15
-  password: SWBJ2eOCrLJkAAA
-  port: 443
-  server: leviko-de7001.shopingggg.ir
-  type: ss
-  udp: true
-- cipher: chacha20-ietf-poly1305
-  name: AU-ss-823831183-8147cab6
-  password: k1dBOmOB4oqi7Ump37a1bQ
-  port: 8080
-  server: 82.38.31.183
   type: ss
   udp: true
 - cipher: chacha20-ietf-poly1305
@@ -4175,6 +3977,22 @@ proxies:
   uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
 - alterId: 0
   cipher: auto
+  name: AU-vmess-67220953-1926300c
+  port: 18000
+  server: 67.220.95.3
+  type: vmess
+  udp: true
+  uuid: f8c8dc3d-0d37-46b0-8b34-a7232882fcfe
+- alterId: 0
+  cipher: none
+  name: AU-vmess-67220953-2a3f69cd
+  port: 18000
+  server: 67.220.95.3
+  type: vmess
+  udp: true
+  uuid: f8c8dc3d-0d37-46b0-8b34-a7232882fcfe
+- alterId: 0
+  cipher: auto
   name: AU-vmess-672209549-1c0d959f
   port: 1270
   server: 67.220.95.49
@@ -4243,7 +4061,7 @@ proxy-groups:
   - BN-trojan-188114970-b7bbcd33
   - AU-vmess-1498823207-5248124d
   - SD-ss-54757767-46fdaa98
-  - BN-ss-20323614448-7d805cf4
+  - DS-ss-17816225438-a7278685
   - AU-trojan-freefreehoststore-dd2b50fe
   - SD-ss-4725088209-9cd5c0cb
   - BN-ss-8209117187-245b1c6e
@@ -4252,23 +4070,18 @@ proxy-groups:
   - LZ-vmess-1726414593-4da7f4a1
   - SD-ss-2025025327-5d51cd56
   - DS-vless-1792541666-3a04ca32
-  - HW-ss-47254128109-2b5b9912
-  - LZ-vmess-1041701-3b27c214
   - BN-ss-4724517467-8b632489
   - AU-vmess-3814366142-8abd40f4
   - SD-ss-2025025390-b63a94ec
   - DS-ss-82092362-1eb83cbb
-  - HW-ss-4725417095-bf486ff3
-  - SD-vless-17611483149-a7fa1dc8
   - DS-ss-15235121109-2ded85a2
-  - BN-ss-82115698-3258bc30
   - AU-vmess-3864138187-308d5411
   - DS-ss-1520423341-46f85b49
   - BN-ss-472541752-38b9e7e7
   - AU-ss-1494057133-05440d0d
-  - DS-ss-823831189-ca749f9c
   - BN-ss-107151141233-2cf21eaa
   - BN-ss-82098018-18b10336
+  - DS-vmess-1422025142-1e4aa7a0
   - BN-ss-3424223669-71089509
   - AU-vmess-38221789-2adc2028
   - LZ-vmess-6293166184-0272f2bf
@@ -4277,25 +4090,23 @@ proxy-groups:
   - DS-ss-51222141125-41533959
   - DS-ss-2017986171-055cbe52
   - BN-ss-listsdamnsanketlink-14097025
-  - DS-vless-xraydmr3b3hycalmmaple7cl-ff496794
   - HW-vless-onealpheratzzorg-569d3f15
   - AU-ss-82110609-67d877c2
-  - DS-vless-104241545-ed638878
   - BN-vmess-46105222153-0001f48f
   - DS-vmess-1622516235-5b0f6e02
   - BN-vmess-1038823255-faddc72a
   - AU-ss-821680-d5b487d4
+  - DS-vless-1726415219-23b5cc4b
   - AU-ss-jpa123069xyz-9e0b2298
   - DS-vmess-1041842163-de60dc76
-  - AU-ss-82169154-ff1f6071
   - DS-vless-10417145145-42838ca4
   - HW-vless-5178109174-a412e064
   - BN-vless-188114980-b94c8efe
   - AU-ss-821618173-619b8e51
   - DS-vmess-wwwshopifycom-6aabbaef
+  - BN-ss-517949116-5f87e1c0
   - AU-ss-33612211-1cbebe04
   - DS-vless-wwwgovse-4ea9b572
-  - BN-ss-820922190-dec2d5a6
   - AU-ss-13124183182-333ec30d
   - DS-vless-kozelcccd-cd537d60
   - BN-ss-82169217-54b24e67
@@ -4304,7 +4115,6 @@ proxy-groups:
   - BN-ss-37125546-51fed058
   - AU-ss-68183235122-267905d0
   - DS-vless-10420089-4b9e250a
-  - BN-ss-823831219-5fb09cae
   - AU-ss-1281186132-fa1410fa
   - DS-vmess-17267190164-42435536
   - BN-ss-823831211-16a50a77
@@ -4339,23 +4149,24 @@ proxy-groups:
   - DS-vmess-6616312551-96adac72
   - DS-vless-dataplumstaticcom-5e327f24
   - BN-ss-820972224-b10bcda6
-  - DS-trojan-pmeaconscriptstore-02af1c00
   - DS-ss-3814366146-d9424b5b
   - DS-ss-sgsthoutlinegiizecom-38a71514
-  - DS-ss-47742429-5e646558
+  - BN-ss-822083202-b2b4fd4f
   - BN-ss-822083236-e2297c05
+  - BN-ss-47245160112-da4ded83
   - DS-vmess-vlessefsonwontech-a8cc5249
   - BN-ss-4724513361-36dd3a93
   - BN-ss-82208125-6509ec06
   - AU-vless-1526922663-9a156099
-  - DS-ss-82167248-cfe1fadf
   - BN-ss-3424579222-fe32115b
+  - BN-ss-820910654-9b943040
+  - BN-ss-82113120-c44aae34
   - BN-ss-821150195-f32fc870
-  - BN-ss-47919133-b630f934
+  - BN-ss-47254167157-3048f674
+  - BN-ss-822090125-39a58ab5
   - AU-vmess-12915461196-5260db75
   - DS-vmess-46105222155-219eaf85
   - BN-ss-5183225123-9a990d67
-  - AU-vmess-1498823202-5468a28d
   - AU-vmess-1498810751-8903cd92
   - DS-trojan-frpipewercom-c8059ec7
   - BN-ss-2131836360-a779663a
@@ -4367,7 +4178,6 @@ proxy-groups:
   - BN-ss-20164210249-e26c6a36
   - AU-ss-82168176-9ca596d2
   - AU-ss-82169151-d18511de
-  - DS-vless-demsnwelnaxir-d9178d1c
   - AU-ss-82161719-68d50599
   - BN-ss-levikoie1576shopinggggir-6d7e7376
   - AU-ss-8216884-60b4daaa
@@ -4382,7 +4192,6 @@ proxy-groups:
   - AU-ss-23251121242-922a7f10
   - BN-vless-9517468188-ea722a4e
   - AU-ss-381286632-f4f8c48b
-  - BN-vless-baza221wbapnru-060e92e4
   - AU-ss-216106178169-4d22f398
   - AU-ss-173244569-6997dd6e
   - DS-vless-491313254-599ac101
@@ -4391,8 +4200,8 @@ proxy-groups:
   - AU-trojan-freefreehoststore-e51de594
   - AU-trojan-1732341584-0e43d8a1
   - AU-trojan-matrixphonicsindiamobi-2ef39f40
+  - LZ-ss-517985185-c4e84cf8
   - DS-vless-1792541668-4a3e7c4a
-  - LZ-vmess-20412225226-4e16e769
   - DS-vmess-avgobeatorg-14938719
   - DS-vless-525510668-8380cc0b
   - DS-vless-nlv1optnlcom-e34d3f1e
@@ -4406,9 +4215,8 @@ proxy-groups:
   - LZ-vmess-1929250241-795fe15d
   - AU-vmess-672208546-f89ed2e5
   - AU-ss-8209222150-2ddf6616
-  - AU-ss-821117460-6f804459
+  - DS-ss-821616102-9d23fa11
   - AU-ss-1291505974-7fc97512
-  - AU-ss-47250219141-9e545c21
   - DS-vmess-vlessefsonwontech-be4305ff
   - AU-ss-1498810674-baf9c0fb
   - AU-ss-107151182197-52c807bc
@@ -4425,7 +4233,6 @@ proxy-groups:
   - DS-vless-196198111198-7313e7e0
   - AU-ss-2025025381-7bf0aa7c
   - AU-ss-2025025345-cdf79bd3
-  - DS-vless-static2371526246clientsy-f2bbbcbf
   - AU-ss-23162152245-f4f6d79b
   - DS-ss-3864138135-07a04dbc
   - AU-ss-109201152181-6196df53
@@ -4433,14 +4240,13 @@ proxy-groups:
   - AU-ss-823831202-b9378e1b
   - AU-ss-823831207-44470737
   - AU-trojan-freefreehoststore-01772239
-  - DS-vless-5235344-d4251667
-  - DS-vless-10418109147-5f66a335
   - LZ-vmess-vlessefsonwontech-17aa26a8
   - DS-ss-1852151329-7b6143f6
   - LZ-ss-8209100119-2bbd7c0e
   - AU-vless-9119984134-0fa07fa3
   - DS-ss-5122212127-75eb9721
   - AU-vless-216106185158-72cc43fa
+  - DS-ss-431105359-2e3b38dd
   - AU-vless-45138100248-701c36a5
   - DS-ss-823831198-b87b778f
   - DS-ss-1668818670-3a975773
@@ -4448,48 +4254,47 @@ proxy-groups:
   - LZ-ss-891273124-df3c8c58
   - DS-ss-19299151230-12679ad7
   - DS-trojan-104183586-649ef2a1
+  - DS-ss-94156250148-840245ce
   - DS-ss-108181133138-d91055d2
   - LZ-ss-19329139198-8c0c7e0b
   - DS-ss-82168185-adb4c6da
-  - DS-trojan-15919424698-44210713
   - DS-ss-15204247206-67b6bd5a
   - DS-ss-1351484213-6413a5f2
   - AU-vless-57129131200-84f52951
   - DS-ss-18410710677-e7eefe93
   - DS-ss-543996233-e9ad2c03
-  - DS-trojan-15919424698-93e93e39
+  - LZ-vmess-1544719225-abc6186e
   - DS-ss-13819789234-5bccf1db
   - AU-vmess-16919714268-7e5c2741
   - DS-ss-15204246132-124df51a
   - AU-vmess-3814366142-1f63fea3
   - DS-ss-38107226140-c1888438
+  - AU-vmess-381101246-ac0f4f30
   - DS-ss-18410710678-0b23b66d
+  - AU-vmess-381101246-6b377afe
   - AU-vmess-3812866212-006b5050
   - DS-ss-3891107188-1fbc7e55
   - AU-vmess-3864138135-ecff0585
-  - DS-ss-1989853130-985731cd
   - AU-vmess-3864138187-7bfafbe4
   - DS-ss-15204246108-19fb9f5a
   - AU-vmess-3812866249-93e04992
   - DS-vless-1042143115-446a3410
   - AU-vmess-3812866249-6dcba7d3
-  - DS-trojan-15919424698-324ca81b
   - AU-vmess-167886337-a14f5dac
   - LZ-ss-213202208199-2f2c9107
   - AU-vmess-167886347-7115a3da
-  - DS-ss-8209253213-01b1a4d4
   - AU-ss-8216941-a37e3001
   - DS-ss-389110719-fa4c40f8
   - AU-ss-82169190-cb4e72e0
   - DS-ss-13819714158-a250379c
-  - LZ-ss-13049189158-960ef2bf
+  - AU-ss-82163160-71e876fa
   - DS-ss-108181122170-1f104cb9
   - AU-ss-8216915-04377ddd
-  - DS-vless-38107236166-f4d73548
   - AU-ss-1498810673-a7657d54
   - AU-ss-68183227236-67044019
   - DS-vless-177320936-17dec419
   - AU-ss-1381994268-0e3f8385
+  - DS-ss-82161752-86c3defc
   - AU-ss-389110757-3a27a702
   - DS-vmess-12914614380-53d29159
   - AU-ss-38998234-0ac4e19c
@@ -4497,17 +4302,18 @@ proxy-groups:
   - AU-ss-842027183-0304c2fb
   - AU-ss-477418249-fd6c7de6
   - DS-ss-47740207-a461be41
-  - LZ-trojan-15919424698-b94ed4a3
   - AU-ss-15204246111-09368db6
-  - DS-ss-8216710-53e73b36
   - AU-ss-79127184104-170b4305
   - DS-ss-821113294-5fb1ee0f
   - AU-ss-2025025399-361077d7
+  - DS-ss-4724532129-c407ff87
   - AU-ss-89125151127-26acb26f
   - DS-ss-1467020147-6563ca27
   - AU-ss-2025025363-548edd7b
+  - DS-ss-477417125-bc46e4dc
   - AU-ss-19329139235-2984232e
-  - DS-vless-84235244108-8b0d4b75
+  - DS-ss-477440243-2347f0af
+  - LZ-vless-84235244108-ae4054d6
   - DS-ss-9521520118-a2c121e6
   - DS-ss-108181124226-9bfb5524
   - DS-ss-216172144199-6142469b
@@ -4517,9 +4323,9 @@ proxy-groups:
   - DS-ss-82161546-32d2fc26
   - DS-ss-823831165-c2c2bce1
   - DS-ss-ipv4apnortheast1awsproxy-e510e42a
+  - DS-ss-823831176-84172dd9
   - DS-ss-19310811698-081cce30
   - DS-vless-10419414526-e86c81af
-  - DS-ss-823831190-7d272c89
   - DS-ss-823831156-c74222b3
   - DS-ss-82161125-92842673
   - DS-ss-19329139234-8d2f7639
@@ -4539,6 +4345,7 @@ proxy-groups:
   - AU-vmess-1622516146-172933df
   - DS-ss-7912718475-c1462f77
   - AU-vmess-3812866241-6bcc4f30
+  - DS-vless-951287179-555fef5b
   - AU-vmess-167886339-26f20f78
   - DS-vmess-6722074188-817e0b62
   - AU-vmess-17211136147-38cf8a2f
@@ -4556,29 +4363,29 @@ proxy-groups:
   - AU-vmess-216106182225-0ae660d1
   - DS-ss-82383166-1c748d6d
   - AU-vmess-17211136123-a17b0997
+  - DS-ss-823831217-756409cf
   - AU-vmess-17211136126-99e31a4d
   - DS-ss-823831192-fe9848f0
   - AU-vmess-382217197-aa92693d
   - DS-ss-823831195-a97c58ee
   - AU-vmess-6722074250-bdc25d5c
   - DS-ss-82383149-0cd7090a
-  - AU-ss-82161555-d8c0d390
   - AU-ss-82161530-dae9b228
   - DS-ss-82383161-aa61ad16
   - AU-ss-47250209214-1543b45a
   - DS-ss-823831181-d40b7bcf
   - DS-ss-15253157-deff9152
   - AU-ss-7911053169-dd05ab2d
-  - DS-ss-823831184-c62537e8
+  - DS-ss-823831216-a2ea0f77
   - AU-ss-6722073247-33ee9200
   - DS-ss-5188181201-e2a180c4
   - AU-ss-47250217116-953355ff
-  - DS-ss-821617189-790a2047
   - AU-ss-1071555751-7b4e513b
-  - DS-ss-823831185-aefbb25e
   - AU-ss-1081819202-2fcd8304
-  - DS-vmess-1041601-1ea199e8
   - AU-ss-19315116018-f05a9d4d
+  - DS-ss-19329139212-91c951b1
+  - AU-ss-1721113872-687d531e
+  - DS-ss-8216748-ff52b9c5
   - AU-ss-389110039-d7b47f0a
   - AU-ss-167886339-7bf1aa06
   - DS-ss-17883185156-29e58fec
@@ -4586,11 +4393,9 @@ proxy-groups:
   - DS-vmess-17267137158-19e8143c
   - AU-ss-2025025318-b9002baa
   - AU-ss-2025025372-669a3d3e
-  - DS-vmess-104215784-450a0bb6
   - AU-ss-2316215222-73f9e126
   - AU-ss-66163117245-abb920df
   - DS-ss-82169142-593a1522
-  - AU-ss-823831186-a56f536c
   - AU-ss-1512411936-abe6f398
   - DS-vmess-6722074197-a7b1122e
   - AU-ss-107151141229-97361c73
@@ -4601,18 +4406,13 @@ proxy-groups:
   - DS-ss-108181121178-91f7d546
   - DS-ss-823831201-dc0cd7e4
   - AU-ss-18516417581-8c7aed02
-  - DS-ss-823831220-bd4c710b
   - AU-ss-821163223-7d85517d
   - DS-vmess-1929250241-1f0310e3
-  - DS-ss-821113130-37e73d99
   - DS-ss-823831157-823a6952
   - DS-ss-2323052119-5636c4df
   - DS-ss-217301044-e975b045
   - DS-ss-82383146-9f37422a
-  - DS-ss-5712911316-c93cd9ee
   - AU-vless-1984615261-3bb53450
-  - DS-ss-51222155113-eb11f87a
-  - DS-vmess-17267161144-058c6a8a
   - DS-ss-13820118965-5727626d
   - DS-ss-167176427-d9914ecc
   - DS-ss-823831208-d23cd5b0
@@ -4622,8 +4422,7 @@ proxy-groups:
   - DS-ss-823831194-5d7eb954
   - DS-ss-51222136236-0224ebb8
   - DS-ss-4791213-8d2a45e8
-  - DS-ss-19329139223-a554ab29
-  - DS-ss-823831187-fcdd727c
+  - DS-ss-821618139-5d326368
   - AU-vless-188132174237-767eda81
   - DS-ss-82383147-f00fd00a
   - DS-ss-14198101182-bb87d5ea
@@ -4631,14 +4430,18 @@ proxy-groups:
   - DS-ss-823831179-8f46ace0
   - AU-vmess-672208546-527715b2
   - DS-ss-108181121170-1dcc460f
+  - AU-vmess-389110749-5d579ac8
   - DS-ss-823831191-cc9ea1f5
+  - AU-vmess-389110749-af6b62b3
   - DS-ss-82383135-b748fd41
   - AU-vmess-156245232239-b4929e95
   - DS-vless-1381247041-a4a98533
   - AU-vmess-1622516097-579e3992
   - DS-ss-2086978133-a2a455eb
   - AU-vmess-17211136137-4461d36d
+  - DS-ss-823831178-a949a550
   - AU-vmess-389110784-56402bce
+  - DS-ss-167176422-5bfd7b9d
   - AU-vmess-3891106182-32f9c632
   - DS-ss-82152132211-68677978
   - AU-vmess-6616312551-893f3f8c
@@ -4648,7 +4451,6 @@ proxy-groups:
   - AU-vmess-1622516235-335385d5
   - DS-ss-146706137-6d79259b
   - AU-ss-821618189-fc89c6a2
-  - DS-ss-21317692148-e72b9a7f
   - AU-ss-821619169-f6e3ac26
   - DS-ss-18517620418-b5f23c86
   - AU-ss-8209236164-40386a79
@@ -4656,7 +4458,9 @@ proxy-groups:
   - AU-ss-8216589-4b4463f7
   - DS-ss-82383162-221cdd60
   - AU-ss-6818322745-f943c0d5
+  - DS-ss-levikoch2524shopinggggir-8a1cecec
   - AU-ss-821618170-a97d3d9c
+  - DS-trojan-wwwwtoorg-a0837b65
   - AU-ss-15204247244-eee1099f
   - DS-trojan-15725438210-c8dbd0cd
   - AU-ss-1494057134-4d3cf898
@@ -4673,7 +4477,7 @@ proxy-groups:
   - DS-ss-82160168-e6d73cb8
   - AU-ss-17299189142-3984633a
   - DS-vless-188114973-52606e30
-  - AU-ss-823831182-1df5a158
+  - DS-vmess-23162152127-2ac0770b
   - AU-ss-1071511415-1aafbd8a
   - DS-vless-188114976-e43daa2f
   - AU-ss-1512411929-09890a69
@@ -4690,7 +4494,6 @@ proxy-groups:
   - DS-vmess-2093842238-c213270b
   - DS-ss-10237156224-6a783a66
   - AU-vless-66163113197-7d568f9e
-  - DS-vless-104161072-57f80c74
   - DS-ss-102133165160-ed0a2f59
   - AU-vless-159195207238-1263604d
   - DS-ss-8209221183-cf942dfd
@@ -4714,12 +4517,11 @@ proxy-groups:
   - AU-vmess-3891107188-84c3687c
   - AU-vmess-1622516244-93b8651f
   - AU-vmess-389110757-68a11139
-  - AU-ss-8216619-3f21ab70
   - AU-ss-82161494-027a604b
   - AU-ss-821113059-7391e283
   - AU-ss-8211128146-1d6da708
   - AU-ss-68183235240-20e19c65
-  - AU-ss-8216383-5323487f
+  - AU-ss-1948741228-99d290c1
   - AU-ss-13819943159-9c008d0b
   - AU-ss-13718417493-ccfe6ab5
   - AU-ss-169197140247-bd89a904
@@ -4727,8 +4529,6 @@ proxy-groups:
   - AU-ss-134195198163-33b4dbed
   - AU-ss-186190215251-04be645e
   - AU-ss-19846171187-b04493de
-  - AU-ss-levikode7001shopinggggir-2a21ee15
-  - AU-ss-823831183-8147cab6
   - AU-ss-823831199-4d26d334
   - AU-ss-181709753-18d53382
   - AU-ss-1813241122-1219d3e9
@@ -4739,6 +4539,8 @@ proxy-groups:
   - AU-trojan-freefreehoststore-a45fe857
   - AU-vless-178172227124-c5a511be
   - AU-vmess-1498810751-7830a4e8
+  - AU-vmess-67220953-1926300c
+  - AU-vmess-67220953-2a3f69cd
   - AU-vmess-672209549-1c0d959f
   - AU-vmess-1622516242-8715dd89
   - AU-vmess-3891106159-5678c597
@@ -4757,7 +4559,7 @@ proxy-groups:
   - BN-trojan-188114970-b7bbcd33
   - AU-vmess-1498823207-5248124d
   - SD-ss-54757767-46fdaa98
-  - BN-ss-20323614448-7d805cf4
+  - DS-ss-17816225438-a7278685
   - AU-trojan-freefreehoststore-dd2b50fe
   - SD-ss-4725088209-9cd5c0cb
   - BN-ss-8209117187-245b1c6e
@@ -4766,23 +4568,18 @@ proxy-groups:
   - LZ-vmess-1726414593-4da7f4a1
   - SD-ss-2025025327-5d51cd56
   - DS-vless-1792541666-3a04ca32
-  - HW-ss-47254128109-2b5b9912
-  - LZ-vmess-1041701-3b27c214
   - BN-ss-4724517467-8b632489
   - AU-vmess-3814366142-8abd40f4
   - SD-ss-2025025390-b63a94ec
   - DS-ss-82092362-1eb83cbb
-  - HW-ss-4725417095-bf486ff3
-  - SD-vless-17611483149-a7fa1dc8
   - DS-ss-15235121109-2ded85a2
-  - BN-ss-82115698-3258bc30
   - AU-vmess-3864138187-308d5411
   - DS-ss-1520423341-46f85b49
   - BN-ss-472541752-38b9e7e7
   - AU-ss-1494057133-05440d0d
-  - DS-ss-823831189-ca749f9c
   - BN-ss-107151141233-2cf21eaa
   - BN-ss-82098018-18b10336
+  - DS-vmess-1422025142-1e4aa7a0
   - BN-ss-3424223669-71089509
   - AU-vmess-38221789-2adc2028
   - LZ-vmess-6293166184-0272f2bf
@@ -4791,25 +4588,23 @@ proxy-groups:
   - DS-ss-51222141125-41533959
   - DS-ss-2017986171-055cbe52
   - BN-ss-listsdamnsanketlink-14097025
-  - DS-vless-xraydmr3b3hycalmmaple7cl-ff496794
   - HW-vless-onealpheratzzorg-569d3f15
   - AU-ss-82110609-67d877c2
-  - DS-vless-104241545-ed638878
   - BN-vmess-46105222153-0001f48f
   - DS-vmess-1622516235-5b0f6e02
   - BN-vmess-1038823255-faddc72a
   - AU-ss-821680-d5b487d4
+  - DS-vless-1726415219-23b5cc4b
   - AU-ss-jpa123069xyz-9e0b2298
   - DS-vmess-1041842163-de60dc76
-  - AU-ss-82169154-ff1f6071
   - DS-vless-10417145145-42838ca4
   - HW-vless-5178109174-a412e064
   - BN-vless-188114980-b94c8efe
   - AU-ss-821618173-619b8e51
   - DS-vmess-wwwshopifycom-6aabbaef
+  - BN-ss-517949116-5f87e1c0
   - AU-ss-33612211-1cbebe04
   - DS-vless-wwwgovse-4ea9b572
-  - BN-ss-820922190-dec2d5a6
   - AU-ss-13124183182-333ec30d
   - DS-vless-kozelcccd-cd537d60
   - BN-ss-82169217-54b24e67
@@ -4818,7 +4613,6 @@ proxy-groups:
   - BN-ss-37125546-51fed058
   - AU-ss-68183235122-267905d0
   - DS-vless-10420089-4b9e250a
-  - BN-ss-823831219-5fb09cae
   - AU-ss-1281186132-fa1410fa
   - DS-vmess-17267190164-42435536
   - BN-ss-823831211-16a50a77
@@ -4844,6 +4638,14 @@ proxy-groups:
   - BN-ss-310170135-5557a87f
   - AU-ss-15204247244-a638173f
   - DS-vmess-14119321321-d2766fe0
+  - BN-ss-4724517325-5be7db56
+  - AU-ss-18523023018-3b0a75f5
+  - AU-ss-2025025336-9509f152
+  - BN-ss-820973203-93f86de0
+  - DS-vless-14924855175-9493e4a5
+  - BN-ss-3913148-36c8d5db
+  - DS-vmess-6616312551-96adac72
+  - DS-vless-dataplumstaticcom-5e327f24
   url: https://www.youtube.com/generate_204
   interval: 300
   timeout: 8000

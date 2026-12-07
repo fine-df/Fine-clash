@@ -55,43 +55,12 @@ SOURCES = [
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
 
-# China-side live snapshot from the 2026-12-03 full-pool test. These are only
-# ordering hints: nodes are still fetched from the public sources above, and
-# every other node remains in the pool. Hash = md5(fingerprint(node)); no node
-# credentials are stored here. Refresh only on explicit user request.
-PRIORITY_NODE_HASHES = {
-    "022d0ce0b730c69ac69faf872ba8fa8d",
-    "0882d8bee3c6dc69f500cbf97884c292",
-    "0ab98193506efd786f06dfff37a92d06",
-    "0d6b5d761355c0590ca54fc66c26e24f",
-    "19917c8ad08821f70c31e944d0ed2a02",
-    "26071170598f904e35f92944e3ce7835",
-    "281dc0a8bde527704dbd8e6ba2aeb2aa",
-    "333ec30d2c1ed04d75012d980fa537ea",
-    "3aab39d0538d3030bd0bcef80ee4e854",
-    "44bf68745f1602a8e3b32d958edef4f8",
-    "4da7f4a15c41c3bfef128b3217f89379",
-    "5428f04b2d5f43f5850cd13d98017577",
-    "5a559be7448d2c77a60bf4e00e1a8794",
-    "5d2df48fe3867225b72fa7275bca9272",
-    "60d648e30c58f78dcb4235c2bc58a1ec",
-    "66f54be3650833897fcbe17933920d2c",
-    "7852493dc3109abcda5d5d31c6a9852d",
-    "78b634ccf90cb5b0c93b550366a9f536",
-    "7c391b6470d47488d6d97194eced1e29",
-    "861726061c3958a06cb01a286958224a",
-    "890d7029a29485eeb566eb8284d62483",
-    "9376ccc7d63c6f5e8712d3015a8e28e1",
-    "a0144a71a3c7f6eb63f80aa588ecfc03",
-    "b9decd61205586c1c618eeb37ec81d7c",
-    "bea5be5baf927f3afa244bd0734c8951",
-    "c112ac78c453a051e119c0776960d87f",
-    "ca1210ca2d700d512f939d6a1d7ad58a",
-    "cad7282db9797d30b412f4540df608e2",
-    "cdf79bd35a0e1600203f051c344daea1",
-    "d82a8c1fe0dea011a36a9736b97c0fd3",
-    "ee5d0ade86af7784734737d4e1c1cbfd",
-}
+# Deliberately disable static node-priority fingerprints.
+# The current source_health.json contains source-level counts, not fresh
+# per-node measurements. A dated hard-coded node list must not be allowed to
+# occupy the head of AUTO indefinitely. Candidates are instead interleaved by
+# source and re-tested by the clients' local AUTO url-test.
+PRIORITY_NODE_HASHES = set()
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 

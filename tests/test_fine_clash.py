@@ -88,6 +88,11 @@ def test_auto_uses_first_quality_gated_nodes_and_is_capped():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
+def test_static_priority_node_snapshot_is_disabled():
+    # A stale embedded node list must never occupy the head of AUTO.
+    assert bf.PRIORITY_NODE_HASHES == set()
+
+
 def test_clean_name_is_unique_for_same_name_and_server():
     a = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 443, "uuid": "u1"}
     b = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 8443, "uuid": "u2"}

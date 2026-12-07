@@ -175,7 +175,7 @@ CN_RE = re.compile(r"(🇨🇳|中国|cn[-_])", re.IGNORECASE)
 
 VIDEO_DOMAINS = ["youtube.com","youtu.be","ytimg.com","googlevideo.com","netflix.com","nflxvideo.net","nflximg.net","twitch.tv","ttvnw.net","vimeo.com"]
 STORE_DOMAINS = ["play.google.com","googleplay.com","dl.google.com","gvt1.com","gvt2.com","gvt3.com","ggpht.com","microsoft.com","microsoftstore.com","apps.microsoft.com","steampowered.com","steamcommunity.com"]
-GEMINI_DOMAINS = ["gemini.google.com", "accounts.google.com", "google.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
+GEMINI_DOMAINS = ["gemini.google.com", "accounts.google.com", "google.com", "googleusercontent.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
 X_DOMAINS = ["x.com", "twitter.com", "t.co", "twimg.com"]
 GITHUB_DOMAINS = ["github.com", "githubusercontent.com", "githubassets.com", "github.io", "github.dev"]
 SERVICE_CHECKS = {
@@ -503,6 +503,8 @@ def build_config(flat_nodes):
 
 def filter_nodes_by_service_results(nodes, delay_maps):
     """Keep only nodes that passed every required service probe."""
+    if len(delay_maps) != len(SERVICE_CHECKS):
+        return []
     passed = {str(n.get("name")) for n in nodes}
     for delays in delay_maps:
         if not isinstance(delays, dict):

@@ -25,7 +25,7 @@ jobs:
           raw_file="$(mktemp)"
           raw_headers="$(mktemp)"
           raw_code="$(curl -sS -L --max-time 25 -D "$raw_headers" -o "$raw_file" -w '%{http_code}' "$raw_url" || true)"
-          expected="$(sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' "$raw_file" 2>/dev/null || true)"
+          expected="$(sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' "$raw_file" 2>/dev/null || true)"
           echo "GitHub origin: http=$raw_code version=${expected:-none}"
           rm -f "$raw_file" "$raw_headers"
           if [ -z "$expected" ]; then
@@ -37,9 +37,9 @@ jobs:
             body_file="$(mktemp)"
             headers_file="$(mktemp)"
             code="$(curl -sS -L --max-time 25 -D "$headers_file" -o "$body_file" -w '%{http_code}' "$url" || true)"
-            version="$(sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' "$body_file" 2>/dev/null || true)"
-            age="$(awk 'BEGIN{IGNORECASE=1} /^age:/ {gsub("\\r",""); print $2}' "$headers_file" | tail -1)"
-            cache="$(awk 'BEGIN{IGNORECASE=1} /^cf-cache-status:/ {gsub("\\r",""); print $2}' "$headers_file" | tail -1)"
+            version="$(sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' "$body_file" 2>/dev/null || true)"
+            age="$(awk 'BEGIN{IGNORECASE=1} /^age:/ {gsub("\r",""); print $2}' "$headers_file" | tail -1)"
+            cache="$(awk 'BEGIN{IGNORECASE=1} /^cf-cache-status:/ {gsub("\r",""); print $2}' "$headers_file" | tail -1)"
             echo "endpoint=$host http=$code version=${version:-none} expected=$expected age=${age:-unknown} cf-cache=${cache:-unknown}"
             rm -f "$body_file" "$headers_file"
           done

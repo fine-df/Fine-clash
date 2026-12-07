@@ -164,7 +164,7 @@ jobs:
             echo 'Subscription content unchanged; reusing the current version.'
           fi
 
-          version="$(sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' live_clash.yaml)"
+          version="$(sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' live_clash.yaml)"
           test -n "$version"
 
           # Monotonic SemVer: major=1, minor=days since 2000-01-01,
@@ -215,9 +215,9 @@ jobs:
           echo "Release tag: ${RELEASE_TAG}"
 
           for attempt in $(seq 1 10); do
-            raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' || true)"
-            stable_version="$(curl -fsSL --max-time 25 "$stable_url" | sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' || true)"
-            exact_version="$(curl -fsSL --max-time 25 "$exact_url" | sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' || true)"
+            raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
+            stable_version="$(curl -fsSL --max-time 25 "$stable_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
+            exact_version="$(curl -fsSL --max-time 25 "$exact_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
             echo "attempt=$attempt raw=$raw_version stable=$stable_version exact=$exact_version expected=${EXPECTED_VERSION}"
             if [ "$raw_version" = "$EXPECTED_VERSION" ] && [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ]; then
               echo "The stable URL and exact SemVer release both serve the expected version."

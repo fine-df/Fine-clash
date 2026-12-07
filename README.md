@@ -23,7 +23,7 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 - `AUTO`：Fine 内部隐藏的自动测速子组，选择 `Fine -> AUTO` 时自动测速选优。
 - `DIRECT`：直接加入 Fine，选择 `Fine -> DIRECT` 时强制直连。
 - Fine 内的具体节点：需要时可人工固定某个节点。
-- 实测可用的优质节点以静态指纹快照优先排入 AUTO；其余节点跨源交织抽样，覆盖整个节点池。节点可用性由客户端本地 url-test 决定。
+- 节点按来源跨源交织抽样，覆盖整个节点池；不再使用长期不刷新的静态优先节点名单。节点可用性由客户端本地 url-test 决定。
 
 核心原则：
 

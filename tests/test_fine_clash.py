@@ -217,6 +217,7 @@ def test_collect_flat_replaces_sources_whose_nodes_are_all_dead(monkeypatch, tmp
     flat = bf.collect_flat()
     assert calls == [bf.MIN_GOOD_SOURCES]
     assert any(n["server"] == "d0-0.example" for n in flat)
+    assert all(not n["name"].startswith(("S0-", "S1-", "S2-")) for n in flat)
 
 
 def test_discover_sources_adopts_brand_new_repo_without_code_change(monkeypatch):

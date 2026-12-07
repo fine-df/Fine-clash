@@ -70,7 +70,7 @@ jobs:
           sh -n _fine_sync.sh
 
       - name: Build single public profile (live free sources)
-        if: ${{ !startsWith(github.event.head_commit.message || '', 'routing-only:') }}
+        if: ${{ !startsWith(github.event.head_commit.message || '', 'routing-only:') && (github.event_name != 'push' || github.actor != 'github-actions[bot]') }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python build_final.py

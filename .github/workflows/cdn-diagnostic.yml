@@ -1,0 +1,38 @@
+name: Subscription CDN endpoint diagnostic
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/cdn-diagnostic.yml"
+      - "README.md"
+      - "_fine_sync.sh"
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Compare fixed CDN endpoints with GitHub origin
+        shell: bash
+        run: |
+          set -euo pipefail
+          raw_url='https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml'
+          expected="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p')"
+          test -n "$expected"
+          echo "Current GitHub origin version: $expected"
+          for host in cdn.jsdelivr.net fastly.jsdelivr.net gcore.jsdelivr.net testingcf.jsdelivr.net; do
+            url="https://$host/gh/fine-df/Fine-clash@main/live_clash.yaml"
+            body_file="$(mktemp)"
+            headers_file="$(mktemp)"
+            code="$(curl -sS -L --max-time 25 -D "$headers_file" -o "$body_file" -w '%{http_code}' "$url" || true)"
+            version="$(sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' "$body_file" 2>/dev/null || true)"
+            age="$(awk 'BEGIN{IGNORECASE=1} /^age:/ {gsub("\\r",""); print $2}' "$headers_file" | tail -1)"
+            cache="$(awk 'BEGIN{IGNORECASE=1} /^cf-cache-status:/ {gsub("\\r",""); print $2}' "$headers_file" | tail -1)"
+            echo "endpoint=$host http=$code version=${version:-none} expected=$expected age=${age:-unknown} cf-cache=${cache:-unknown}"
+            rm -f "$body_file" "$headers_file"
+          done

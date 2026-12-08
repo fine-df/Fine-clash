@@ -1,12 +1,20 @@
 {
-  "as_of": "2026-12-06T00:05:00Z",
-  "measurement": "China-side mihomo url-test (full config + DNS + geoip), gstatic generate_204, 2026-12-06; 34/1076 alive across all 6 sources",
+  "as_of": "2026-12-08T11:23:00Z",
+  "measurement": "China-side router full-pool mihomo url-test, gstatic generate_204; seed snapshot before CI auto-refresh takes over",
   "sources": {
-    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 6,
-    "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml": 3,
-    "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml": 10,
-    "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml": 11,
     "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml": 1,
-    "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml": 3
-  }
+    "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml": 1,
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 2,
+    "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml": 1,
+    "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml": 2
+  },
+  "live_node_hashes": [
+    "5d51cd565a173635e10e68d10e450a7b",
+    "7bf0aa7c8d3d35a4fbe5e17b299daedb",
+    "9bb24221dd44696c589efa87fee30f21",
+    "b9002baabadd29af61dbf4b389a61dc6",
+    "b9decd61205586c1c618eeb37ec81d7c",
+    "de60dc765a1924ce8e80c707508f1ed7",
+    "fea1f9a028cc4df346e9b8075c437a65"
+  ]
 }

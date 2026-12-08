@@ -55,12 +55,16 @@ SOURCES = [
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
 
-# Deliberately disable static node-priority fingerprints.
-# The current source_health.json contains source-level counts, not fresh
-# per-node measurements. A dated hard-coded node list must not be allowed to
-# occupy the head of AUTO indefinitely. Candidates are instead interleaved by
-# source and re-tested by the clients' local AUTO url-test.
-PRIORITY_NODE_HASHES = set()
+# Node priority is NOT hard-coded. Each CI build measures every candidate with
+# the mihomo five-service gate, then writes the freshly measured live-node
+# hashes back into source_health.json. collect_flat() reads them from there, so
+# the head of AUTO always reflects the latest real measurement and can never
+# freeze into a stale embedded list. A brand-new node needs zero code changes.
+#
+# name -> source URL, filled by parse_source(); lets main() attribute measured
+# live nodes back to their source when refreshing the health snapshot.
+NODE_SOURCE = {}
+CURRENT_ACTIVE_URLS = set()
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 
@@ -163,6 +167,56 @@ def source_alive_counts(now=None):
         return {}
 
 
+def priority_node_hashes():
+    """Live-node fingerprints from the freshest China-side measurement.
+
+    Uses the same freshness/structure gate as source_alive_counts so a stale or
+    malformed snapshot never seeds AUTO. Returns a set of 8-char md5 digests
+    matching clean_name(). Empty set means 'no measured evidence', which is a
+    safe no-op (AUTO falls back to the interleaved parse order).
+    """
+    if not source_alive_counts():
+        return set()
+    try:
+        data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
+        hashes = data.get("live_node_hashes")
+        if not isinstance(hashes, list):
+            return set()
+        result = set()
+        for value in hashes:
+            if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value):
+                result.add(value)
+        return result
+    except Exception as exc:
+        print(f"priority node hashes ignored: {exc}")
+        return set()
+
+
+def write_source_health(live_nodes, active_urls, measurement):
+    """Atomically refresh the health snapshot from a fresh real measurement.
+
+    Called by main() after the five-service gate. Per-source live counts drive
+    source top-up; live_node_hashes drive AUTO priority next build. as_of=now
+    keeps the snapshot fresh, closing the 'static snapshot goes stale' loop.
+    """
+    by_source = {url: 0 for url in active_urls}
+    hashes = []
+    for node in live_nodes:
+        url = NODE_SOURCE.get(node["name"])
+        if url in by_source:
+            by_source[url] += 1
+        digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
+        hashes.append(digest)
+    snapshot = {
+        "as_of": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "measurement": measurement,
+        "sources": by_source,
+        "live_node_hashes": sorted(set(hashes)),
+    }
+    atomic_write_text(SOURCE_HEALTH_FILE, json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n")
+    return snapshot
+
+
 DISCOVERY_QUERIES = (
     "clash subscription free",
     "v2ray nodes clash",
@@ -175,6 +229,60 @@ DISCOVERY_PATHS = (
     "output/all.yaml", "nodes/clash.yaml",
 )
 DISCOVERY_PREFIX = "DS"
+# Public code-hosting search providers. Free node lists are not GitHub-only;
+# GitLab / Gitee / Codeberg also host public clash YAML. Adding a new host is a
+# single config entry (zero code change): define how to build its search URL,
+# where the repo list sits in the response, the field names for repo id/branch,
+# how to build a raw file URL, and whether it needs the GitHub token.
+# Every provider is fail-soft: a dead/blocked host simply yields no candidates.
+DISCOVERY_PROVIDERS = (
+    {
+        "id": "github",
+        "search": lambda q, since: (
+            "https://api.github.com/search/repositories?"
+            + urllib.parse.urlencode({
+                "q": f"{q} pushed:>={since}", "sort": "updated",
+                "order": "desc", "per_page": 30,
+            })
+        ),
+        "list_key": "items", "full_key": "full_name", "branch_key": "default_branch",
+        "raw": lambda full, branch, path: f"https://raw.githubusercontent.com/{full}/{branch}/{path}",
+        "token": True,
+    },
+    {
+        "id": "gitlab",
+        "search": lambda q, since: (
+            "https://gitlab.com/api/v4/projects?"
+            + urllib.parse.urlencode({
+                "search": q, "order_by": "last_activity_at", "sort": "desc",
+                "per_page": 30,
+            })
+        ),
+        "list_key": "", "full_key": "path_with_namespace", "branch_key": "default_branch",
+        "raw": lambda full, branch, path: f"https://gitlab.com/{full}/-/raw/{branch}/{path}",
+        "token": False,
+    },
+    {
+        "id": "gitee",
+        "search": lambda q, since: (
+            "https://gitee.com/api/v5/search/repositories?"
+            + urllib.parse.urlencode({"q": q, "sort": "updated", "per_page": 30})
+        ),
+        "list_key": "", "full_key": "full_name", "branch_key": "default_branch",
+        "raw": lambda full, branch, path: f"https://gitee.com/{full}/raw/{branch}/{path}",
+        "token": False,
+    },
+    {
+        "id": "codeberg",
+        "search": lambda q, since: (
+            "https://codeberg.org/api/v1/repos/search?"
+            + urllib.parse.urlencode({"q": q, "sort": "updated", "limit": 30})
+        ),
+        "list_key": "data", "full_key": "full_name", "branch_key": "default_branch",
+        "raw": lambda full, branch, path: f"https://codeberg.org/{full}/raw/branch/{branch}/{path}",
+        "token": False,
+    },
+)
 
 # Junk / decoy / placeholder node names from free aggregators (not real proxies).
 JUNK_RE = re.compile(
@@ -412,58 +520,75 @@ def parse_source(src, seen, quiet=False):
         if fp in seen:
             continue
         seen.add(fp)
+        NODE_SOURCE[node["name"]] = src["url"]
         nodes.append(node)
     return nodes
+
+
+def _search_provider(provider, q, since, token):
+    """Return a provider's repo list for one query; [] on any failure (fail-soft)."""
+    headers = {"User-Agent": UA, "Accept": "application/vnd.github+json"}
+    if provider["token"] and token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        req = urllib.request.Request(provider["search"](q, since), headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            doc = json.load(r)
+    except Exception as e:
+        print(f"discover: search failed ({provider['id']}/{q}): {e}")
+        return []
+    items = doc.get(provider["list_key"]) if provider["list_key"] else doc
+    return items if isinstance(items, list) else []
 
 
 def discover_sources(need, existing_urls):
     """Find up to `need` new public free sources that pass the parse gate.
 
-    Searches GitHub for recently-pushed repos, checks candidate YAML paths,
-    and adopts the first sources yielding >= MIN_SOURCE_NODES safe nodes.
-    Generic: driven by query/path constants and a node-count threshold, so a
-    brand-new repo is adopted with zero code changes. No node is connected to.
+    Searches several public code hosts (GitHub, GitLab, Gitee, Codeberg) for
+    recently-updated repos, checks candidate YAML paths, and adopts sources
+    yielding >= MIN_SOURCE_NODES safe nodes. Providers are config-driven
+    (DISCOVERY_PROVIDERS): adding a host needs zero code changes. Every host is
+    fail-soft, so a blocked/dead host never breaks discovery from the others.
+    No node is connected to here.
     """
     found = []
-    headers = {"User-Agent": UA, "Accept": "application/vnd.github+json",
-               "X-GitHub-Api-Version": "2022-11-28"}
     token = os.environ.get("GITHUB_TOKEN", "")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
     since = (datetime.now(timezone.utc) - timedelta(days=21)).date().isoformat()
     seen_repos = set()
-    for q in DISCOVERY_QUERIES:
+    for provider in DISCOVERY_PROVIDERS:
         if len(found) >= need:
             break
-        url = "https://api.github.com/search/repositories?" + urllib.parse.urlencode({
-            "q": f"{q} pushed:>={since}", "sort": "updated", "order": "desc",
-            "per_page": 30,
-        })
-        try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=20) as r:
-                items = (json.load(r).get("items") or [])
-        except Exception as e:
-            print(f"discover: search failed ({q}): {e}")
-            continue
-        for item in items:
+        for q in DISCOVERY_QUERIES:
             if len(found) >= need:
                 break
-            full = item.get("full_name")
-            branch = item.get("default_branch") or "main"
-            if not full or full in seen_repos:
-                continue
-            seen_repos.add(full)
-            for path in DISCOVERY_PATHS:
-                raw_url = f"https://raw.githubusercontent.com/{full}/{branch}/{path}"
-                if raw_url in existing_urls:
-                    continue
-                candidate = {"id": f"discovered-{full}", "url": raw_url,
-                         "prefix": f"{DISCOVERY_PREFIX}{len(found)}-", "take": 300}
-                if len(parse_source(candidate, set(), quiet=True)) >= MIN_SOURCE_NODES:
-                    found.append(candidate)
-                    print(f"discover: adopted {full}/{path}")
+            items = _search_provider(provider, q, since, token)
+            for item in items:
+                if len(found) >= need:
                     break
+                if not isinstance(item, dict):
+                    continue
+                full = item.get(provider["full_key"])
+                branch = item.get(provider["branch_key"]) or "main"
+                if not isinstance(full, str) or not full:
+                    continue
+                repo_key = f"{provider['id']}:{full}"
+                if repo_key in seen_repos:
+                    continue
+                seen_repos.add(repo_key)
+                for path in DISCOVERY_PATHS:
+                    raw_url = provider["raw"](full, branch, path)
+                    if raw_url in existing_urls:
+                        continue
+                    candidate = {
+                        "id": f"discovered-{provider['id']}-{full}",
+                        "url": raw_url,
+                        "prefix": f"{DISCOVERY_PREFIX}{len(found)}-",
+                        "take": 300,
+                    }
+                    if len(parse_source(candidate, set(), quiet=True)) >= MIN_SOURCE_NODES:
+                        found.append(candidate)
+                        print(f"discover: adopted {provider['id']} {full}/{path}")
+                        break
     return found
 
 
@@ -485,6 +610,7 @@ def collect_flat():
     good_sources = 0
     active_urls = set()
     alive_counts = source_alive_counts()
+    priority_hashes = priority_node_hashes()
 
     def ingest(src):
         nonlocal good_sources
@@ -507,7 +633,7 @@ def collect_flat():
         rest = []
         for node in nodes:
             digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
-            if digest in PRIORITY_NODE_HASHES:
+            if digest in priority_hashes:
                 source_priority.append(node)
             else:
                 rest.append(node)
@@ -542,6 +668,8 @@ def collect_flat():
         for nodes in per_source:
             if i < len(nodes):
                 flat.append(nodes[i])
+    global CURRENT_ACTIVE_URLS
+    CURRENT_ACTIVE_URLS = active_urls
     return flat
 
 
@@ -767,6 +895,16 @@ def main():
         print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
               "service checks; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
+    # Close the loop: feed this build's real five-service measurements back into
+    # the health snapshot so source top-up and AUTO priority never go stale.
+    try:
+        write_source_health(
+            flat, CURRENT_ACTIVE_URLS,
+            "CI mihomo five-service gate (Gemini/Play/YouTube/X/GitHub), "
+            "auto-refreshed each build",
+        )
+    except Exception as exc:
+        print(f"WARN: could not refresh source health snapshot: {exc}")
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)

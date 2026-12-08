@@ -88,9 +88,42 @@ def test_auto_uses_first_quality_gated_nodes_and_is_capped():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
-def test_static_priority_node_snapshot_is_disabled():
-    # A stale embedded node list must never occupy the head of AUTO.
-    assert bf.PRIORITY_NODE_HASHES == set()
+def test_priority_hashes_come_from_fresh_snapshot_only(tmp_path, monkeypatch):
+    # No hard-coded list: priority is read from the freshest measurement, and a
+    # stale snapshot must yield no priority (so AUTO falls back safely).
+    health = tmp_path / "source_health.json"
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    health.write_text(json.dumps({
+        "as_of": "2020-01-01T00:00:00Z",
+        "sources": {"https://example.invalid/a.yaml": 2},
+        "live_node_hashes": ["a" * 32],
+    }), encoding="utf-8")
+    assert bf.priority_node_hashes() == set()
+
+    health.write_text(json.dumps({
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "sources": {"https://example.invalid/a.yaml": 2},
+        "live_node_hashes": ["b" * 32, "bad"],  # malformed one ignored
+    }), encoding="utf-8")
+    assert bf.priority_node_hashes() == {"b" * 32}
+
+
+def test_write_source_health_closes_the_loop(tmp_path, monkeypatch):
+    # A real five-service measurement must refresh per-source counts AND the
+    # live-node hashes in one atomic write, with a fresh as_of.
+    health = tmp_path / "source_health.json"
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    url_a = "https://example.invalid/a.yaml"
+    url_b = "https://example.invalid/b.yaml"
+    a1 = _node("A-ss-a1-a0000001", "a1.example")
+    a2 = _node("A-ss-a2-a0000002", "a2.example")
+    b1 = _node("B-ss-b1-b0000001", "b1.example")
+    for n, u in ((a1, url_a), (a2, url_a), (b1, url_b)):
+        bf.NODE_SOURCE[n["name"]] = u
+    snap = bf.write_source_health([a1, a2, b1], {url_a, url_b}, "unit test")
+    assert snap["sources"] == {url_a: 2, url_b: 1}
+    assert len(snap["live_node_hashes"]) == 3
+    assert bf.priority_node_hashes() == set(snap["live_node_hashes"])
 
 
 def test_clean_name_is_unique_for_same_name_and_server():
@@ -113,7 +146,7 @@ def test_collect_flat_puts_live_snapshot_nodes_first(monkeypatch):
     monkeypatch.setattr(bf, "SOURCES", [
         {"id": "x", "url": "https://example.invalid/x.yaml", "prefix": "X-", "take": 10}])
     monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: {"proxies": raw})
-    monkeypatch.setattr(bf, "PRIORITY_NODE_HASHES", {digest})
+    monkeypatch.setattr(bf, "priority_node_hashes", lambda: {digest})
     monkeypatch.setattr(bf, "discover_sources", lambda *a, **k: [])
     flat = bf.collect_flat()
     assert flat[0]["server"] == "c.example"
@@ -259,6 +292,67 @@ def test_discover_sources_adopts_brand_new_repo_without_code_change(monkeypatch)
     assert len(found) == 1
     assert found[0]["url"] == repo_url
     assert found[0]["prefix"] == f"{bf.DISCOVERY_PREFIX}0-"
+
+
+def test_discover_adds_new_host_without_code_change(monkeypatch):
+    # Generic behaviour: a brand-new code host is adopted purely by adding one
+    # provider config entry -- no function rewrite, no host-specific branch.
+    import json
+
+    monkeypatch.setattr(bf, "MIN_SOURCE_NODES", 2)
+    monkeypatch.setattr(bf, "DISCOVERY_PATHS", ("clash.yaml",))
+    monkeypatch.setattr(bf, "DISCOVERY_QUERIES", ("free proxy",))
+    new_provider = {
+        "id": "newhost",
+        "search": lambda q, since: "https://newhost.invalid/api?q=" + q,
+        "list_key": "repos",
+        "full_key": "slug",
+        "branch_key": "branch",
+        "raw": lambda full, branch, path: f"https://newhost.invalid/{full}/{branch}/{path}",
+        "token": False,
+    }
+    monkeypatch.setattr(bf, "DISCOVERY_PROVIDERS", (new_provider,))
+
+    class FakeResp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps({"repos": [{"slug": "u/fresh", "branch": "dev"}]}).encode()
+
+    monkeypatch.setattr(bf.urllib.request, "urlopen", lambda *a, **k: FakeResp())
+    expected_url = "https://newhost.invalid/u/fresh/dev/clash.yaml"
+    monkeypatch.setattr(
+        bf, "fetch_yaml",
+        lambda url, **kw: ({"proxies": [_node("x", "x.example"), _node("y", "y.example")]}
+                           if url == expected_url else None),
+    )
+    found = bf.discover_sources(1, set())
+    assert len(found) == 1
+    assert found[0]["url"] == expected_url
+    assert found[0]["id"].startswith("discovered-newhost-")
+
+
+def test_discover_is_fail_soft_when_a_host_is_blocked(monkeypatch):
+    # A dead host must not abort discovery from the other hosts.
+    import json
+
+    bad = {
+        "id": "blocked", "search": lambda q, since: "https://blocked.invalid/s",
+        "list_key": "", "full_key": "full_name", "branch_key": "default_branch",
+        "raw": lambda full, branch, path: "https://blocked.invalid/x",
+        "token": False,
+    }
+
+    def raise_err(*a, **k):
+        raise OSError("network blocked")
+
+    monkeypatch.setattr(bf, "DISCOVERY_PROVIDERS", (bad,))
+    monkeypatch.setattr(bf.urllib.request, "urlopen", raise_err)
+    assert bf.discover_sources(1, set()) == []
 
 
 def test_service_filter_requires_every_service():

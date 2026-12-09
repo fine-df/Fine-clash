@@ -192,21 +192,30 @@ def priority_node_hashes():
         return set()
 
 
-def write_source_health(live_nodes, active_urls, measurement):
+def write_source_health(live_nodes, active_urls, measurement, preserve_hashes=None):
     """Atomically refresh the health snapshot from a fresh real measurement.
 
     Called by main() after the five-service gate. Per-source live counts drive
     source top-up; live_node_hashes drive AUTO priority next build. as_of=now
     keeps the snapshot fresh, closing the 'static snapshot goes stale' loop.
+
+    A US runner cannot measure China-side reachability, so its gate must never
+    overwrite live_node_hashes supplied by a real China-side measurement.
+    Callers pass those hashes via preserve_hashes; per-source counts still
+    refresh from this build.
     """
     by_source = {url: 0 for url in active_urls}
-    hashes = []
+    if preserve_hashes is not None:
+        hashes = sorted(set(preserve_hashes))
+    else:
+        hashes = []
+        for node in live_nodes:
+            digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
+            hashes.append(digest)
     for node in live_nodes:
         url = NODE_SOURCE.get(node["name"])
         if url in by_source:
             by_source[url] += 1
-        digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
-        hashes.append(digest)
     snapshot = {
         "as_of": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "measurement": measurement,
@@ -736,7 +745,8 @@ def build_config(flat_nodes):
         "ipv6": False,
         "unified-delay": False,
         "tcp-concurrent": True,
-        "profile": {"store-selected": True},
+        # Never restore a stale manual selector after restart; AUTO must win.
+        "profile": {"store-selected": False},
         "proxies": flat_nodes,
         "proxy-groups": build_proxy_groups(flat_names),
         "tun": {"enable": False, "stack": "system", "auto-route": False, "auto-detect-interface": False},
@@ -910,13 +920,15 @@ def main():
         print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
               "service checks; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
-    # Close the loop: feed this build's real five-service measurements back into
-    # the health snapshot so source top-up and AUTO priority never go stale.
+    # Refresh source counts from this build's gate, but keep China-side
+    # live-node evidence for AUTO priority: a US runner cannot replace it.
+    china_hashes = priority_node_hashes()
     try:
         write_source_health(
             flat, CURRENT_ACTIVE_URLS,
             "CI mihomo five-service gate (Gemini/Play/YouTube/X/GitHub), "
-            "auto-refreshed each build",
+            "auto-refreshed each build; priority hashes kept from China-side measurement",
+            preserve_hashes=china_hashes or None,
         )
     except Exception as exc:
         print(f"WARN: could not refresh source health snapshot: {exc}")

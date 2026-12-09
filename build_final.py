@@ -637,20 +637,29 @@ def collect_flat():
                 source_priority.append(node)
             else:
                 rest.append(node)
-        head_count = min(SAMPLE_HEAD_NODES, len(rest))
-        head = []
-        head_fps = set()
-        if head_count:
-            step = len(rest) / head_count
-            for i in range(head_count):
-                node = rest[int(i * step)]
-                fp = fingerprint(node)
-                if fp not in head_fps:
-                    head.append(node)
-                    head_fps.add(fp)
-        ordered = head + [n for n in rest if fingerprint(n) not in head_fps]
+
+        def _sample(elems):
+            """Evenly pick up to SAMPLE_HEAD_NODES indices (may duplicate on fp)."""
+            count = min(SAMPLE_HEAD_NODES, len(elems))
+            if not count:
+                return []
+            step = len(elems) / count
+            return [elems[int(i * step)] for i in range(count)]
+
+        # Measured-live nodes are spread across the whole source, often at the
+        # tail. A head-only slice hides them from the capped AUTO group. Evenly
+        # sample the priority tier across its full index range so AUTO's head
+        # covers the source uniformly; the client's local url-test then picks
+        # whichever is actually reachable. Priority head and the rest are
+        # disjoint (one goes to priority_by_source, the other to per_source).
+        pri_head = _sample(source_priority)
+        pri_head_fps = {fingerprint(n) for n in pri_head}
+        pri_rest = [n for n in source_priority if fingerprint(n) not in pri_head_fps]
+        tail = _sample(rest + pri_rest)
+        tail_fps = {fingerprint(n) for n in tail}
+        ordered = tail + [n for n in (rest + pri_rest) if fingerprint(n) not in tail_fps]
         per_source.append(ordered)
-        priority_by_source.append(source_priority)
+        priority_by_source.append(pri_head)
         print(f"collect_flat: {src['id']} -> added {len(nodes)} "
               f"(live {len(source_priority)}, prefix {src['prefix']})")
 

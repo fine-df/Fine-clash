@@ -606,7 +606,7 @@ def collect_flat():
     """
     seen = set()
     per_source = []
-    priority_nodes = []
+    priority_by_source = []
     good_sources = 0
     active_urls = set()
     alive_counts = source_alive_counts()
@@ -650,7 +650,7 @@ def collect_flat():
                     head_fps.add(fp)
         ordered = head + [n for n in rest if fingerprint(n) not in head_fps]
         per_source.append(ordered)
-        priority_nodes.extend(source_priority)
+        priority_by_source.append(source_priority)
         print(f"collect_flat: {src['id']} -> added {len(nodes)} "
               f"(live {len(source_priority)}, prefix {src['prefix']})")
 
@@ -663,7 +663,11 @@ def collect_flat():
         for src in discover_sources(need, active_urls):
             ingest(src)
 
-    flat = list(priority_nodes)
+    flat = []
+    for i in range(max((len(nodes) for nodes in priority_by_source), default=0)):
+        for nodes in priority_by_source:
+            if i < len(nodes):
+                flat.append(nodes[i])
     for i in range(max((len(nodes) for nodes in per_source), default=0)):
         for nodes in per_source:
             if i < len(nodes):
@@ -676,8 +680,10 @@ def collect_flat():
 def build_proxy_groups(flat_names):
     fine_proxies = ["AUTO", "DIRECT"] + flat_names
     # Every published node has passed the five-service remote admission gate.
-    # Keep AUTO capped for Shadowrocket import performance; collect_flat puts
-    # previously measured-live fingerprints first, then interleaves sources.
+    # Keep AUTO capped for Shadowrocket import performance. collect_flat puts
+    # measured-live fingerprints first but interleaves them across sources, so
+    # one prolific source cannot crowd the cap and hide other sources' live
+    # nodes. Local url-test then picks the actually reachable one.
     auto_proxies = flat_names[:MAX_AUTOTEST_NODES]
     return [
         {

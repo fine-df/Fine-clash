@@ -153,6 +153,33 @@ def test_collect_flat_puts_live_snapshot_nodes_first(monkeypatch):
     assert len(flat) == len(raw)
 
 
+def test_collect_flat_priority_interleaved_across_sources(monkeypatch):
+    # Every node is measured-live. A prolific source (AU) must not crowd the
+    # head of AUTO and hide the other source's live nodes: priority nodes are
+    # round-robin interleaved across sources.
+    au = [{"name": f"au{i}", "type": "ss", "server": f"au{i}.example",
+           "port": 443, "cipher": "aes-256-gcm", "password": "p"} for i in range(20)]
+    sd = [{"name": f"sd{i}", "type": "ss", "server": f"sd{i}.example",
+           "port": 443, "cipher": "aes-256-gcm", "password": "p"} for i in range(6)]
+    allnodes = au + sd
+    live = {hashlib.md5(bf.fingerprint(bf.sanitize_node(dict(n))).encode("utf-8", "replace")).hexdigest()
+            for n in allnodes}
+    monkeypatch.setattr(bf, "SOURCES", [
+        {"id": "au", "url": "https://example.invalid/au.yaml", "prefix": "AU-", "take": 50},
+        {"id": "sd", "url": "https://example.invalid/sd.yaml", "prefix": "SD-", "take": 50},
+    ])
+    monkeypatch.setattr(bf, "fetch_yaml",
+                        lambda url, **kw: {"proxies": (au if "au.yaml" in url else sd)})
+    monkeypatch.setattr(bf, "priority_node_hashes", lambda: live)
+    monkeypatch.setattr(bf, "discover_sources", lambda *a, **k: [])
+    flat = bf.collect_flat()
+    head = [n["name"] for n in flat[:12]]
+    # Both sources appear in the head; AU (prolific) does not monopolize it.
+    assert any(n.startswith("AU-") for n in head)
+    assert any(n.startswith("SD-") for n in head)
+    assert len(flat) == len(allnodes)
+
+
 def _node(name, server):
     return {"name": name, "type": "ss", "server": server, "port": 443,
             "cipher": "aes-256-gcm", "password": "p"}

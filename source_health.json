@@ -1,13 +1,13 @@
 {
-  "as_of": "2026-12-10T07:11:08Z",
+  "as_of": "2026-12-10T07:30:56Z",
   "measurement": "CI mihomo five-service gate (Gemini/Play/YouTube/X/GitHub), auto-refreshed each build; priority hashes kept from China-side measurement",
   "sources": {
-    "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml": 22,
+    "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml": 7,
+    "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml": 8,
     "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml": 2,
-    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 259,
-    "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml": 21,
-    "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml": 11,
-    "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml": 138
+    "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml": 22,
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 257,
+    "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml": 140
   },
   "live_node_hashes": [
     "7ff11fd6d40dd686d0931b7401d2ee32",

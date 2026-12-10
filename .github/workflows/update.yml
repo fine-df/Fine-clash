@@ -7,8 +7,9 @@ name: Fine-Clash update
 # from a fragile China-network publish gate. The previous failure mode (a frozen
 # pool because the US runner could not satisfy the China gate) is gone.
 #
-# Cadence: every push/dispatch rebuilds; a scheduled run every 3h keeps the
-# embedded node snapshot fresh so free nodes that die are replaced promptly.
+# Cadence: every push/dispatch rebuilds; an hourly scheduled run at an off-peak
+# minute (not :00) keeps the node snapshot fresh. GitHub delays/drops queued
+# scheduled jobs, especially on the hour, so 3h cron did not reliably fire.
 
 on:
   push:
@@ -19,7 +20,7 @@ on:
     branches:
       - main
   schedule:
-    - cron: '0 */3 * * *'
+    - cron: '17 * * * *'
 
 permissions:
   contents: write

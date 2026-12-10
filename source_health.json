@@ -1,6 +1,6 @@
 {
-  "as_of": "2026-12-10T08:47:05Z",
-  "measurement": "CI gate; China-side hashes and per-source counts preserved for priority/top-up",
+  "as_of": "2026-12-10T08:40:50Z",
+  "measurement": "china-side five-service quality gate (Gemini/Play/YouTube/X/GitHub) on router mihomo API",
   "sources": {
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 3,
     "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml": 0,

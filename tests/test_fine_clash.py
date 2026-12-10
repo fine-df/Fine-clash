@@ -108,9 +108,9 @@ def test_priority_hashes_come_from_fresh_snapshot_only(tmp_path, monkeypatch):
     assert bf.priority_node_hashes() == {"b" * 32}
 
 
-def test_write_source_health_closes_the_loop(tmp_path, monkeypatch):
-    # A real five-service measurement must refresh per-source counts AND the
-    # live-node hashes in one atomic write, with a fresh as_of.
+def test_health_snapshot_has_one_write_path(tmp_path, monkeypatch):
+    # China-side measurement builds the snapshot; persistence is a single
+    # argument-free-of-policy write. No preservation flags, no merge branches.
     health = tmp_path / "source_health.json"
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     url_a = "https://example.invalid/a.yaml"
@@ -120,36 +120,19 @@ def test_write_source_health_closes_the_loop(tmp_path, monkeypatch):
     b1 = _node("B-ss-b1-b0000001", "b1.example")
     for n, u in ((a1, url_a), (a2, url_a), (b1, url_b)):
         bf.NODE_SOURCE[n["name"]] = u
-    snap = bf.write_source_health([a1, a2, b1], {url_a, url_b}, "unit test")
+    snap = bf.build_health_snapshot([a1, a2, b1], {url_a, url_b}, "china-side test")
     assert snap["sources"] == {url_a: 2, url_b: 1}
     assert len(snap["live_node_hashes"]) == 3
+    assert bf.write_source_health(snap) is snap
     assert bf.priority_node_hashes() == set(snap["live_node_hashes"])
 
 
-def test_write_source_health_keeps_china_side_priority_hashes(tmp_path, monkeypatch):
-    # US CI gate refreshes counts but must not overwrite China-measured hashes.
-    health = tmp_path / "source_health.json"
-    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
-    url = "https://example.invalid/a.yaml"
-    a1 = _node("A-ss-a1-a0000001", "a1.example")
-    bf.NODE_SOURCE[a1["name"]] = url
-    china = {"c" * 32}
-    snap = bf.write_source_health([a1], {url}, "CI gate", preserve_hashes=china)
-    assert snap["sources"] == {url: 1}
-    assert snap["live_node_hashes"] == ["c" * 32]
-    assert bf.priority_node_hashes() == china
-
-
-def test_write_source_health_keeps_china_side_source_counts(tmp_path, monkeypatch):
-    health = tmp_path / "source_health.json"
-    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
-    url_a = "https://example.invalid/a.yaml"
-    url_b = "https://example.invalid/b.yaml"
-    a1 = _node("A-ss-a1-a0000001", "a1.example")
-    bf.NODE_SOURCE[a1["name"]] = url_a
-    snap = bf.write_source_health([a1], {url_b}, "CI gate",
-                                  preserve_sources={url_a: 2, url_b: 0})
-    assert snap["sources"] == {url_a: 2, url_b: 0}
+def test_ci_never_writes_health_snapshot():
+    # A US runner cannot measure China-side reachability. Guard the CI entry
+    # point against reintroducing a second writer via a compatibility flag.
+    import inspect
+    assert "write_source_health" not in inspect.getsource(bf.main)
+    assert list(inspect.signature(bf.write_source_health).parameters) == ["snapshot"]
 
 
 def test_clean_name_is_unique_for_same_name_and_server():
@@ -204,6 +187,37 @@ def test_collect_flat_priority_interleaved_across_sources(monkeypatch):
     assert any(n.startswith("AU-") for n in head)
     assert any(n.startswith("SD-") for n in head)
     assert len(flat) == len(allnodes)
+
+
+def test_collect_flat_keeps_full_pool_with_tail_live_nodes(monkeypatch):
+    # Generic acceptance: measured-live nodes at source tails must reach the
+    # AUTO head, sources stay interleaved, and no node is dropped from Fine.
+    sizes = {"a": 40, "b": 12, "c": 5}
+    live_index = {"a": [37, 39], "b": [0, 7, 11], "c": [4]}
+    nodes_by_url, live = {}, set()
+    srcs = []
+    for sid, size in sizes.items():
+        url = f"https://example.invalid/{sid}.yaml"
+        srcs.append({"id": sid, "url": url, "prefix": sid.upper() + "-", "take": size})
+        nodes = [_node(f"{sid}-{i}", f"{sid}-{i}.example") for i in range(size)]
+        for idx in live_index[sid]:
+            h = hashlib.md5(bf.fingerprint(bf.sanitize_node(dict(nodes[idx]))).encode("utf-8", "replace")).hexdigest()
+            live.add(h)
+        nodes_by_url[url] = {"proxies": nodes}
+    monkeypatch.setattr(bf, "SOURCES", srcs)
+    monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: nodes_by_url.get(url))
+    monkeypatch.setattr(bf, "priority_node_hashes", lambda: live)
+    monkeypatch.setattr(bf, "discover_sources", lambda *a, **k: [])
+    flat = bf.collect_flat()
+    names = [n["name"] for n in flat]
+    servers = {n["server"] for n in flat}
+    assert len(names) == sum(sizes.values())          # Fine keeps the full pool
+    assert len(set(names)) == len(names)              # no duplicates
+    assert all(f"{sid}-{size-1}.example" in servers for sid, size in sizes.items())
+    live_servers = {f"{sid}-{i}.example" for sid, idxs in live_index.items() for i in idxs}
+    head_servers = {n["server"] for n in flat[:len(live_servers)]}
+    assert live_servers <= head_servers                # live tier first
+    assert {s.split("-")[0] for s in head_servers} == set(sizes)  # interleaved
 
 
 def _node(name, server):

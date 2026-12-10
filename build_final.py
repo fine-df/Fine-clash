@@ -55,16 +55,15 @@ SOURCES = [
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
 
-# Node priority is NOT hard-coded. Each CI build measures every candidate with
-# the mihomo five-service gate, then writes the freshly measured live-node
-# hashes back into source_health.json. collect_flat() reads them from there, so
-# the head of AUTO always reflects the latest real measurement and can never
-# freeze into a stale embedded list. A brand-new node needs zero code changes.
+# Node priority is NOT hard-coded. A China-side diagnostic writes its measured
+# live-node hashes and per-source counts to source_health.json; CI only reads
+# them. A US runner cannot observe China-side reachability, so it must never
+# write that file. collect_flat() consumes the snapshot for both AUTO ordering
+# and source top-up. A brand-new node needs zero code changes.
 #
-# name -> source URL, filled by parse_source(); lets main() attribute measured
-# live nodes back to their source when refreshing the health snapshot.
+# name -> source URL, filled by parse_source(); lets the China-side diagnostic
+# attribute measured live nodes back to their source.
 NODE_SOURCE = {}
-CURRENT_ACTIVE_URLS = set()
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 
@@ -91,9 +90,10 @@ HEALTH_URL = "https://www.youtube.com/generate_204"  # terminal-side AUTO check 
 # "updating" spinner. Cap the url-test group so every 4 clients stay responsive.
 MAX_AUTOTEST_NODES = 96
 # Usable nodes are scattered through each upstream list, not clustered at the
-# top. Emit an even sample of every source first, interleaved across sources,
-# so the AUTO budget covers the full pool deterministically without probing.
-SAMPLE_HEAD_NODES = 20
+# top. Order each tier by an even sample over its full index range, then
+# interleave sources, so the capped AUTO budget covers the whole pool without
+# probing. Nodes beyond the sample are kept in place: Fine exposes the full pool.
+SAMPLE_NODES_PER_TIER = 20
 
 # ---- Automatic source top-up ----
 # A source is healthy only if China-side measurement says it has live nodes.
@@ -192,35 +192,29 @@ def priority_node_hashes():
         return set()
 
 
-def write_source_health(live_nodes, active_urls, measurement,
-                        preserve_hashes=None, preserve_sources=None):
-    """Atomically refresh the health snapshot from a fresh real measurement.
+def build_health_snapshot(live_nodes, active_urls, measurement):
+    """Build a health snapshot from one complete China-side measurement.
 
-    A US runner cannot measure China-side reachability. When a China-side
-    snapshot exists, preserve BOTH its hashes and its per-source counts: the
-    former drive AUTO priority, the latter drive source top-up.
+    Only a vantage point that can observe China-side reachability may call
+    this. CI runs on a US runner and must never write source_health.json.
     """
-    if preserve_sources is not None:
-        by_source = dict(preserve_sources)
-    else:
-        by_source = {url: 0 for url in active_urls}
-        for node in live_nodes:
-            url = NODE_SOURCE.get(node["name"])
-            if url in by_source:
-                by_source[url] += 1
-    if preserve_hashes is not None:
-        hashes = sorted(set(preserve_hashes))
-    else:
-        hashes = []
-        for node in live_nodes:
-            digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
-            hashes.append(digest)
-    snapshot = {
+    by_source = {url: 0 for url in active_urls}
+    hashes = []
+    for node in live_nodes:
+        url = NODE_SOURCE.get(node["name"])
+        if url in by_source:
+            by_source[url] += 1
+        hashes.append(hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest())
+    return {
         "as_of": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "measurement": measurement,
         "sources": by_source,
         "live_node_hashes": sorted(set(hashes)),
     }
+
+
+def write_source_health(snapshot):
+    """Atomically persist a snapshot produced by build_health_snapshot()."""
     atomic_write_text(SOURCE_HEALTH_FILE, json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n")
     return snapshot
 
@@ -600,6 +594,31 @@ def discover_sources(need, existing_urls):
     return found
 
 
+def _even_first(nodes, limit):
+    """Order a tier evenly over its full index range, keeping every node.
+
+    The first `limit` picks are spread across the source (including its tail),
+    the untouched remainder follows. Fine still exposes the complete pool.
+    """
+    count = min(limit, len(nodes))
+    if not count:
+        return list(nodes)
+    step = len(nodes) / count
+    picked = [nodes[int(i * step)] for i in range(count)]
+    picked_fps = {fingerprint(n) for n in picked}
+    return picked + [n for n in nodes if fingerprint(n) not in picked_fps]
+
+
+def _interleave(groups):
+    """Round-robin across sources so no single source owns the group head."""
+    result = []
+    for i in range(max((len(g) for g in groups), default=0)):
+        for group in groups:
+            if i < len(group):
+                result.append(group[i])
+    return result
+
+
 def collect_flat():
     """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients.
 
@@ -637,37 +656,12 @@ def collect_flat():
                       "measurement, not counted as healthy")
             else:
                 good_sources += 1
-        source_priority = []
-        rest = []
+        source_priority, rest = [], []
         for node in nodes:
             digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
-            if digest in priority_hashes:
-                source_priority.append(node)
-            else:
-                rest.append(node)
-
-        def _sample(elems):
-            """Evenly pick up to SAMPLE_HEAD_NODES indices (may duplicate on fp)."""
-            count = min(SAMPLE_HEAD_NODES, len(elems))
-            if not count:
-                return []
-            step = len(elems) / count
-            return [elems[int(i * step)] for i in range(count)]
-
-        # Measured-live nodes are spread across the whole source, often at the
-        # tail. A head-only slice hides them from the capped AUTO group. Evenly
-        # sample the priority tier across its full index range so AUTO's head
-        # covers the source uniformly; the client's local url-test then picks
-        # whichever is actually reachable. Priority head and the rest are
-        # disjoint (one goes to priority_by_source, the other to per_source).
-        pri_head = _sample(source_priority)
-        pri_head_fps = {fingerprint(n) for n in pri_head}
-        pri_rest = [n for n in source_priority if fingerprint(n) not in pri_head_fps]
-        tail = _sample(rest + pri_rest)
-        tail_fps = {fingerprint(n) for n in tail}
-        ordered = tail + [n for n in (rest + pri_rest) if fingerprint(n) not in tail_fps]
-        per_source.append(ordered)
-        priority_by_source.append(pri_head)
+            (source_priority if digest in priority_hashes else rest).append(node)
+        priority_by_source.append(_even_first(source_priority, SAMPLE_NODES_PER_TIER))
+        per_source.append(_even_first(rest, SAMPLE_NODES_PER_TIER))
         print(f"collect_flat: {src['id']} -> added {len(nodes)} "
               f"(live {len(source_priority)}, prefix {src['prefix']})")
 
@@ -680,18 +674,7 @@ def collect_flat():
         for src in discover_sources(need, active_urls):
             ingest(src)
 
-    flat = []
-    for i in range(max((len(nodes) for nodes in priority_by_source), default=0)):
-        for nodes in priority_by_source:
-            if i < len(nodes):
-                flat.append(nodes[i])
-    for i in range(max((len(nodes) for nodes in per_source), default=0)):
-        for nodes in per_source:
-            if i < len(nodes):
-                flat.append(nodes[i])
-    global CURRENT_ACTIVE_URLS
-    CURRENT_ACTIVE_URLS = active_urls
-    return flat
+    return _interleave(priority_by_source) + _interleave(per_source)
 
 
 def build_proxy_groups(flat_names):
@@ -920,23 +903,7 @@ def main():
         print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
               "service checks; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
-    # Keep China-side evidence for both AUTO priority and source top-up.
-    china_hashes = priority_node_hashes()
-    china_sources = None
-    if china_hashes:
-        try:
-            china_sources = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8")).get("sources")
-        except Exception:
-            china_sources = None
-    try:
-        write_source_health(
-            flat, CURRENT_ACTIVE_URLS,
-            "CI gate; China-side hashes and per-source counts preserved for priority/top-up",
-            preserve_hashes=china_hashes or None,
-            preserve_sources=china_sources,
-        )
-    except Exception as exc:
-        print(f"WARN: could not refresh source health snapshot: {exc}")
+    # CI only reads the health snapshot written by China-side measurement.
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)

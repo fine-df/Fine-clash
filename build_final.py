@@ -745,8 +745,9 @@ def build_config(flat_nodes):
         "ipv6": False,
         "unified-delay": False,
         "tcp-concurrent": True,
-        # Never restore a stale manual selector after restart; AUTO must win.
-        "profile": {"store-selected": False},
+        # Keep the operator-selected live node across updates. Router adds a
+        # single-node fallback to AUTO if that selection is actually dead.
+        "profile": {"store-selected": True},
         "proxies": flat_nodes,
         "proxy-groups": build_proxy_groups(flat_names),
         "tun": {"enable": False, "stack": "system", "auto-route": False, "auto-detect-interface": False},

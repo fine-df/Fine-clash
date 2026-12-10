@@ -192,19 +192,22 @@ def priority_node_hashes():
         return set()
 
 
-def write_source_health(live_nodes, active_urls, measurement, preserve_hashes=None):
+def write_source_health(live_nodes, active_urls, measurement,
+                        preserve_hashes=None, preserve_sources=None):
     """Atomically refresh the health snapshot from a fresh real measurement.
 
-    Called by main() after the five-service gate. Per-source live counts drive
-    source top-up; live_node_hashes drive AUTO priority next build. as_of=now
-    keeps the snapshot fresh, closing the 'static snapshot goes stale' loop.
-
-    A US runner cannot measure China-side reachability, so its gate must never
-    overwrite live_node_hashes supplied by a real China-side measurement.
-    Callers pass those hashes via preserve_hashes; per-source counts still
-    refresh from this build.
+    A US runner cannot measure China-side reachability. When a China-side
+    snapshot exists, preserve BOTH its hashes and its per-source counts: the
+    former drive AUTO priority, the latter drive source top-up.
     """
-    by_source = {url: 0 for url in active_urls}
+    if preserve_sources is not None:
+        by_source = dict(preserve_sources)
+    else:
+        by_source = {url: 0 for url in active_urls}
+        for node in live_nodes:
+            url = NODE_SOURCE.get(node["name"])
+            if url in by_source:
+                by_source[url] += 1
     if preserve_hashes is not None:
         hashes = sorted(set(preserve_hashes))
     else:
@@ -212,10 +215,6 @@ def write_source_health(live_nodes, active_urls, measurement, preserve_hashes=No
         for node in live_nodes:
             digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
             hashes.append(digest)
-    for node in live_nodes:
-        url = NODE_SOURCE.get(node["name"])
-        if url in by_source:
-            by_source[url] += 1
     snapshot = {
         "as_of": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "measurement": measurement,
@@ -921,15 +920,20 @@ def main():
         print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
               "service checks; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
-    # Refresh source counts from this build's gate, but keep China-side
-    # live-node evidence for AUTO priority: a US runner cannot replace it.
+    # Keep China-side evidence for both AUTO priority and source top-up.
     china_hashes = priority_node_hashes()
+    china_sources = None
+    if china_hashes:
+        try:
+            china_sources = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8")).get("sources")
+        except Exception:
+            china_sources = None
     try:
         write_source_health(
             flat, CURRENT_ACTIVE_URLS,
-            "CI mihomo five-service gate (Gemini/Play/YouTube/X/GitHub), "
-            "auto-refreshed each build; priority hashes kept from China-side measurement",
+            "CI gate; China-side hashes and per-source counts preserved for priority/top-up",
             preserve_hashes=china_hashes or None,
+            preserve_sources=china_sources,
         )
     except Exception as exc:
         print(f"WARN: could not refresh source health snapshot: {exc}")

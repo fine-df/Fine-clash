@@ -140,6 +140,18 @@ def test_write_source_health_keeps_china_side_priority_hashes(tmp_path, monkeypa
     assert bf.priority_node_hashes() == china
 
 
+def test_write_source_health_keeps_china_side_source_counts(tmp_path, monkeypatch):
+    health = tmp_path / "source_health.json"
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    url_a = "https://example.invalid/a.yaml"
+    url_b = "https://example.invalid/b.yaml"
+    a1 = _node("A-ss-a1-a0000001", "a1.example")
+    bf.NODE_SOURCE[a1["name"]] = url_a
+    snap = bf.write_source_health([a1], {url_b}, "CI gate",
+                                  preserve_sources={url_a: 2, url_b: 0})
+    assert snap["sources"] == {url_a: 2, url_b: 0}
+
+
 def test_clean_name_is_unique_for_same_name_and_server():
     a = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 443, "uuid": "u1"}
     b = {"name": "same", "type": "vless", "server": "1.2.3.4", "port": 8443, "uuid": "u2"}

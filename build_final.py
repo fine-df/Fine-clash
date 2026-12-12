@@ -462,8 +462,12 @@ def valid_node(n):
     if reality_opts is not None:
         if node_type != "vless" or not _nonempty_text(reality_opts.get("public-key")):
             return False
-        if "short-id" in reality_opts and not isinstance(reality_opts["short-id"], str):
-            return False
+        if "short-id" in reality_opts:
+            sid = reality_opts["short-id"]
+            # mihomo rejects any short-id that is not hex with an even number
+            # of digits; an empty string means "no short-id" and is valid.
+            if not isinstance(sid, str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2})*", sid):
+                return False
     if "plugin-opts" in n and "plugin" not in n:
         return False
     return True

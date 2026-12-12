@@ -449,6 +449,22 @@ def test_discover_is_fail_soft_when_a_host_is_blocked(monkeypatch):
     assert bf.discover_sources(1, set()) == []
 
 
+def test_reality_short_id_must_be_even_hex():
+    # mihomo aborts config parsing on a non-hex / odd-length REALITY short-id.
+    # Such nodes must be rejected at validation, never reach the probe config.
+    def vless(sid):
+        return {"name": "R", "type": "vless", "server": "r.example", "port": 443,
+                "uuid": "u", "network": "tcp",
+                "tls": True, "servername": "r.example",
+                "reality-opts": {"public-key": "pk", "short-id": sid}}
+
+    assert bf.valid_node(vless("0123ab")) is True
+    assert bf.valid_node(vless("")) is True
+    assert bf.valid_node(vless("abc")) is False      # odd length
+    assert bf.valid_node(vless("zz11")) is False     # non-hex
+    assert bf.valid_node(vless(1234)) is False       # not a string
+
+
 def test_service_filter_requires_every_service():
     # One result map per configured service; only nodes present in ALL survive.
     # Driven by SERVICE_CHECKS so tightening/loosening the gate needs no test edit.

@@ -823,16 +823,25 @@ def probe_service_healthy_nodes(nodes):
         }
         cfg_path = Path(workdir) / "probe.yaml"
         cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-        proc = subprocess.Popen(
-            [mihomo_bin, "-d", workdir, "-f", str(cfg_path)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        err_path = Path(workdir) / "probe.err"
+        err_file = err_path.open("wb")
+        try:
+            proc = subprocess.Popen(
+                [mihomo_bin, "-d", workdir, "-f", str(cfg_path)],
+                stdout=err_file,
+                stderr=err_file,
+            )
+        finally:
+            err_file.close()
         try:
             ready = False
             for _ in range(60):
                 if proc.poll() is not None:
-                    raise RuntimeError("Mihomo exited before the local probe API became ready")
+                    detail = err_path.read_text(encoding="utf-8", errors="replace").strip()[-800:]
+                    raise RuntimeError(
+                        "Mihomo exited before the local probe API became ready"
+                        + (f": {detail}" if detail else "")
+                    )
                 try:
                     with urllib.request.urlopen(controller + "/version", timeout=1) as response:
                         if response.status == 200:

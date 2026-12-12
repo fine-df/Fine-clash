@@ -465,6 +465,10 @@ def test_reality_short_id_must_be_even_hex():
     assert bf.valid_node(vless("zz11")) is False     # non-hex
     assert bf.valid_node(vless("01" * 9)) is False   # over 8 bytes
     assert bf.valid_node(vless(1234)) is False       # not a string
+    # Even a valid short-id is stripped at sanitize time: no short-id is the
+    # only form mihomo accepts without per-value format risk.
+    cleaned = bf.sanitize_node(vless("0123ab"))
+    assert cleaned is not None and "short-id" not in cleaned["reality-opts"]
 
 
 def test_service_filter_requires_every_service():

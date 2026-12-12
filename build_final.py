@@ -82,7 +82,10 @@ ALLOWED_FIELDS = {
 # Shadowrocket cannot handle these Clash.Meta network modes.
 ALLOWED_NETWORKS = {"ws", "grpc", "tcp", "h2"}
 ALLOWED_WS_FIELDS = {"path", "headers"}
-ALLOWED_REALITY_FIELDS = {"public-key", "short-id"}
+# Reality works with public-key + servername alone; mihomo accepts no
+# short-id (= no client fingerprint filter). Upstream short-id values are
+# frequently malformed and crash config parsing, so they are dropped.
+ALLOWED_REALITY_FIELDS = {"public-key"}
 ALLOWED_GRPC_FIELDS = {"grpc-service-name", "grpc-mode"}
 HEALTH_URL = "https://www.google.com/generate_204"  # terminal-side AUTO check uses the required service
 

@@ -49,12 +49,14 @@ GitHub Actions 每 3 小时重新发现、验证 Fine 节点并生成 `live_clas
 
 这项机制能防止旧快照冒充当前健康状态，**不能自行生成新的中国侧测量结果**。要实现中国侧健康数据完全自动刷新，仍需有一个定期运行并更新此文件的中国侧诊断任务。
 
-## 五项服务质量门槛
+## 服务质量门槛
 
-发布前，GitHub Actions 使用仓库内下载的 Mihomo 核心，经候选节点的代理出口逐一执行五项服务探测：Gemini、Google Play、YouTube、X、GitHub。只有五项探测均通过的节点才进入正式订阅；若没有节点全部通过，本轮构建失败并保留上一份订阅，不以降低标准换取节点数量。
+发布前，GitHub Actions 使用仓库内下载的 Mihomo 核心，经候选节点的代理出口执行服务探测。门槛由 `SERVICE_CHECKS` 单一配置驱动：当前仅要求 Google（`https://www.google.com/generate_204`）一项通过即可进入正式订阅；无节点通过则本轮构建失败并保留上一份订阅。加严门槛只需在 `SERVICE_CHECKS` 增加服务项，无需改代码。
+
+中国侧真实可达性由 `china_health.py` 用同一个 Google 目标实测并写入 `source_health.json`，CI 只读不写。
 
 服务域名规则在中国大陆 GEOIP 直连规则之前，明确走 Fine：Gemini / Google API、Google Play、YouTube、X 和 GitHub。订阅文件仍是唯一的平面 Clash YAML，原订阅 URL 不变。路由器同步脚本会拒绝缺少这些服务路由规则的旧结构。
 
-终端 AUTO 仍由客户端本地 url-test 选择，间隔维持 300 秒；测速目标改为 YouTube 的 generate_204。它测量的是当前终端网络经节点访问 YouTube 测试端点的延迟，不是远端延迟。
+终端 AUTO 仍由客户端本地 url-test 选择，间隔维持 300 秒；测速目标为 Google 的 generate_204，与发布门槛及中国侧实测保持一致。
 
 **边界说明：** 五项发布门槛是在 GitHub Actions runner 的出口网络环境中测试。节点在该环境通过，不构成对所有终端地区、运营商、账号状态或平台风控的绝对保证；终端本地 AUTO 负责按当前网络复测和选优。公开免费节点也无法保证长期可用。

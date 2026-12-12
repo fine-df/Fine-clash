@@ -450,20 +450,17 @@ def test_discover_is_fail_soft_when_a_host_is_blocked(monkeypatch):
 
 
 def test_service_filter_requires_every_service():
+    # One result map per configured service; only nodes present in ALL survive.
+    # Driven by SERVICE_CHECKS so tightening/loosening the gate needs no test edit.
     nodes = [_node("A", "a.example"), _node("B", "b.example"), _node("C", "c.example")]
-    results = [
-        {"A": 120, "B": 130, "C": 140},  # Gemini
-        {"A": 110, "B": 120},            # Google Play
-        {"A": 100, "C": 130},            # YouTube
-        {"A": 150, "B": 160, "C": 170},  # X
-        {"A": 140, "B": 150, "C": 160},  # GitHub
-    ]
+    results = [{"A": 100 + i} for i in range(len(bf.SERVICE_CHECKS))]
     assert [n["name"] for n in bf.filter_nodes_by_service_results(nodes, results)] == ["A"]
 
 
 def test_service_filter_fails_closed_when_probe_result_is_missing():
     nodes = [_node("A", "a.example")]
-    assert bf.filter_nodes_by_service_results(nodes, [{"A": 100}]) == []
+    # Fewer result maps than configured services must never publish a node.
+    assert bf.filter_nodes_by_service_results(nodes, []) == []
 
 
 def test_required_service_domains_route_through_fine_before_cn_geoip():

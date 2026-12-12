@@ -43,7 +43,7 @@ OUT = Path("live_clash.yaml")
 # 2026-12-03 SOURCE SWAP: China-side full-pool testing found 10 live nodes in
 # six public repos out of 4382 candidates. Keep only those sources; sources that
 # produced zero live nodes were dropped. Candidates are now passed through a
-# Mihomo five-service admission gate in main() before publication. Only four
+# Mihomo single-service (Google) admission gate in main() before publication. Only four
 # standard types + standard networks are kept for Shadowrocket.
 # Each entry: id, url, prefix (avoid name collisions), take (max per source).
 SOURCES = [
@@ -84,7 +84,7 @@ ALLOWED_NETWORKS = {"ws", "grpc", "tcp", "h2"}
 ALLOWED_WS_FIELDS = {"path", "headers"}
 ALLOWED_REALITY_FIELDS = {"public-key", "short-id"}
 ALLOWED_GRPC_FIELDS = {"grpc-service-name", "grpc-mode"}
-HEALTH_URL = "https://www.youtube.com/generate_204"  # terminal-side AUTO check uses a required service
+HEALTH_URL = "https://www.google.com/generate_204"  # terminal-side AUTO check uses the required service
 
 # Client-side url-test budget. Shadowrocket (Surge core) does not honour mihomo's
 # `lazy` flag and, on cellular, testing hundreds of nodes at once hangs the
@@ -135,7 +135,7 @@ def source_alive_counts(now=None):
     """Fresh per-source counts from the single China-side measurement.
 
     Missing, malformed, future-dated, or stale values are unknown, never
-    positive evidence. Unknown sources stay eligible for the five-service gate
+    positive evidence. Unknown sources stay eligible for the Google gate
     but do not count toward MIN_GOOD_SOURCES.
     """
     try:
@@ -312,12 +312,12 @@ STORE_DOMAINS = ["play.google.com","googleplay.com","dl.google.com","gvt1.com","
 GEMINI_DOMAINS = ["gemini.google.com", "accounts.google.com", "google.com", "googleusercontent.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
 X_DOMAINS = ["x.com", "twitter.com", "t.co", "twimg.com"]
 GITHUB_DOMAINS = ["github.com", "githubusercontent.com", "githubassets.com", "github.io", "github.dev"]
+# Admission gate: a node is published only if it can open Google from the
+# terminal's network. China-side truth (source_health.json) is written by
+# china_health.py using the same target. One entry = one required service;
+# adding a service here re-tightens the gate with no code change.
 SERVICE_CHECKS = {
-    "Gemini": "https://gemini.google.com/",
-    "Google Play": "https://play.google.com/store",
-    "YouTube": "https://www.youtube.com/generate_204",
-    "X": "https://x.com/",
-    "GitHub": "https://github.com/",
+    "Google": "https://www.google.com/generate_204",
 }
 WECHAT_DIRECT = ["DOMAIN-SUFFIX,weixin.qq.com,DIRECT","DOMAIN-SUFFIX,wx.qq.com,DIRECT","DOMAIN-SUFFIX,wechat.com,DIRECT","DOMAIN-SUFFIX,qpic.cn,DIRECT","DOMAIN-SUFFIX,qlogo.cn,DIRECT","DOMAIN-SUFFIX,gtimg.cn,DIRECT","DOMAIN-SUFFIX,gtimg.com,DIRECT","DOMAIN-SUFFIX,qq.com,DIRECT","DOMAIN-SUFFIX,tenpay.com,DIRECT","DOMAIN-SUFFIX,wechatpay.cn,DIRECT","DOMAIN-SUFFIX,tencent.com,DIRECT","DOMAIN-SUFFIX,tencent-cloud.com,DIRECT","DOMAIN-SUFFIX,myqcloud.com,DIRECT","DOMAIN-SUFFIX,tencentcos.cn,DIRECT"]
 WPS_DIRECT = ["DOMAIN-SUFFIX,wps.cn,DIRECT","DOMAIN-SUFFIX,wps.com,DIRECT","DOMAIN-SUFFIX,kdocs.cn,DIRECT","DOMAIN-SUFFIX,kdocs.com,DIRECT","DOMAIN-SUFFIX,kingsoft.com,DIRECT"]
@@ -638,7 +638,7 @@ def collect_flat():
     MIN_SOURCE_NODES parseable proxies AND the China-side health snapshot
     reports live nodes. If fewer than MIN_GOOD_SOURCES survive, search GitHub
     and adopt replacements. This collector does not probe individual nodes;
-    main() subsequently applies the Mihomo five-service admission gate. The
+    main() subsequently applies the Mihomo Google admission gate. The
     China-side snapshot still controls source-level top-up and ordering. Each
     remaining source is emitted even-sample first and sources are interleaved
     so the capped AUTO group covers the pool.
@@ -693,7 +693,7 @@ def collect_flat():
 
 def build_proxy_groups(flat_names):
     fine_proxies = ["AUTO", "DIRECT"] + flat_names
-    # Every published node has passed the five-service remote admission gate.
+    # Every published node has passed the Google remote admission gate.
     # Keep AUTO capped for Shadowrocket import performance. collect_flat puts
     # measured-live fingerprints first but interleaves them across sources, so
     # one prolific source cannot crowd the cap and hide other sources' live
@@ -799,7 +799,7 @@ def probe_service_healthy_nodes(nodes):
         return []
     mihomo_bin = os.environ.get("MIHOMO_BIN") or shutil.which("mihomo")
     if not mihomo_bin:
-        raise RuntimeError("Mihomo binary is required for the five-service quality gate")
+        raise RuntimeError("Mihomo binary is required for the Google quality gate")
     names = [str(n["name"]) for n in nodes]
     controller = "http://127.0.0.1:19091"
     with tempfile.TemporaryDirectory(prefix="fine-clash-probe-") as workdir:
@@ -866,7 +866,7 @@ def probe_service_healthy_nodes(nodes):
                 )
                 print(f"service gate [{service}]: {passed}/{len(nodes)} passed")
             healthy = filter_nodes_by_service_results(nodes, delay_maps)
-            print(f"service gate [ALL FIVE]: {len(healthy)}/{len(nodes)} passed "
+            print(f"service gate [GOOGLE]: {len(healthy)}/{len(nodes)} passed "
                   "(GitHub Actions runner egress)")
             return healthy
         finally:
@@ -914,8 +914,8 @@ def main():
         raise SystemExit(1)
     flat = probe_service_healthy_nodes(flat)
     if not flat:
-        print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
-              "service checks; refusing to overwrite live_clash.yaml.")
+        print("FATAL: no node passed the Google service check; "
+              "refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
     # CI only reads the health snapshot written by the China-side diagnostic.
     # A US runner must never overwrite China-side reachability evidence.

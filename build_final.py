@@ -112,11 +112,11 @@ SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
 SOURCE_HEALTH_MAX_AGE_HOURS = 36
 
 
-def _fresh(data, stamp_key, now):
-    """Validate a per-field timestamp and its age. Raises on invalid/stale."""
-    as_of = data.get(stamp_key) or data.get("as_of")
+def _fresh(data, now):
+    """Validate the single measurement timestamp and its age. Raise if stale."""
+    as_of = data.get("as_of")
     if not isinstance(as_of, str) or not as_of.strip():
-        raise ValueError(f"missing {stamp_key} timestamp")
+        raise ValueError("missing as_of timestamp")
     measured_at = datetime.fromisoformat(as_of.strip().replace("Z", "+00:00"))
     if measured_at.tzinfo is None:
         raise ValueError("timestamp must include a timezone")
@@ -132,7 +132,7 @@ def _fresh(data, stamp_key, now):
 
 
 def source_alive_counts(now=None):
-    """Fresh per-source counts. CI refreshes these every build via its own stamp.
+    """Fresh per-source counts from the single China-side measurement.
 
     Missing, malformed, future-dated, or stale values are unknown, never
     positive evidence. Unknown sources stay eligible for the five-service gate
@@ -142,7 +142,7 @@ def source_alive_counts(now=None):
         data = _read_health()
         if not data:
             raise ValueError("missing health snapshot")
-        _fresh(data, "sources_as_of", now)
+        _fresh(data, now)
         raw = data.get("sources")
         if not isinstance(raw, dict) or not raw:
             raise ValueError("sources must be a non-empty object")
@@ -168,16 +168,16 @@ def source_alive_counts(now=None):
 
 
 def priority_node_hashes():
-    """Live-node fingerprints from the freshest China-side measurement.
+    """Live-node fingerprints from the single China-side measurement.
 
-    Validated against hashes_as_of, independent of CI-updated source counts.
-    Empty set means 'no measured evidence': AUTO falls back to interleaved order.
+    Same snapshot/timestamp as source counts. Empty set means 'no measured
+    evidence': AUTO falls back to interleaved order.
     """
     try:
         data = _read_health()
         if not data:
             raise ValueError("missing health snapshot")
-        _fresh(data, "hashes_as_of", None)
+        _fresh(data, None)
         hashes = data.get("live_node_hashes")
         if not isinstance(hashes, list):
             raise ValueError("live_node_hashes must be a list")
@@ -215,31 +215,19 @@ def _write_health(data):
     return data
 
 
-def refresh_ci_source_counts(live_nodes, active_urls):
-    """CI five-service gate refreshes ONLY per-source counts.
+def write_health_snapshot(live_nodes, active_urls, measurement):
+    """Single writer of source_health.json: a China-side measurement.
 
-    A US runner cannot observe China-side reachability, so it must never touch
-    live_node_hashes. Its own timestamp lets source top-up stay fresh every
-    build without falsely renewing China-side priority evidence.
+    Both per-source counts and live-node hashes are written together with one
+    timestamp. CI on a US runner cannot observe China-side reachability and
+    must never call this. The diagnostic script lives in this repo so the
+    writer has a real, versioned production caller.
     """
-    data = _read_health()
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    data["sources"] = _source_counts(live_nodes, active_urls)
-    data["sources_as_of"] = now
-    data["as_of"] = now
-    return _write_health(data)
-
-
-def refresh_china_health(live_nodes, active_urls, measurement):
-    """China-side diagnostic refreshes both hashes and per-source counts."""
-    data = _read_health()
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    data["sources"] = _source_counts(live_nodes, active_urls)
-    data["sources_as_of"] = now
-    data["live_node_hashes"] = _live_hashes(live_nodes)
-    data["hashes_as_of"] = now
-    data["measurement"] = measurement
-    data["as_of"] = now
+    data = {
+        "measurement": measurement,
+        "sources": _source_counts(live_nodes, active_urls),
+        "live_node_hashes": _live_hashes(live_nodes),
+    }
     return _write_health(data)
 
 
@@ -929,12 +917,8 @@ def main():
         print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
               "service checks; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
-    # CI refreshes only its own source counts so source top-up never goes
-    # stale; China-side priority hashes are left untouched.
-    try:
-        refresh_ci_source_counts(flat, CURRENT_ACTIVE_URLS)
-    except Exception as exc:
-        print(f"WARN: could not refresh CI source counts: {exc}")
+    # CI only reads the health snapshot written by the China-side diagnostic.
+    # A US runner must never overwrite China-side reachability evidence.
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)

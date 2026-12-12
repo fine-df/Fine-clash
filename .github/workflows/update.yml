@@ -157,8 +157,9 @@ jobs:
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+fine-df@users.noreply.github.com'
-          # CI refreshes per-source counts each build; commit so top-up stays fresh.
-          git add live_clash.yaml source_health.json
+          # CI only reads the China-side health snapshot; china_health.py is its
+          # single writer. Publish the profile alone.
+          git add live_clash.yaml
           if ! git diff --cached --quiet; then
             git commit -m 'chore: publish Fine-only subscription'
             git push origin HEAD:main

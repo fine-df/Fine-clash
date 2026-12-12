@@ -1,20 +1,16 @@
 {
-  "as_of": "2026-12-12T08:49:32Z",
+  "as_of": "2026-12-12T02:27:43Z",
   "measurement": "china-side five-service quality gate on router mihomo (2026-12-12 recovery)",
   "sources": {
-    "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml": 0,
-    "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml": 0,
-    "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml": 0,
-    "https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/clients/clash.yaml": 52,
-    "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml": 304,
     "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 0,
     "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml": 0,
-    "https://raw.githubusercontent.com/kzeng/free-proxy-airport/main/output/clash.yaml": 0
+    "https://raw.githubusercontent.com/haiwanai/free-nodes/main/sub.yaml": 0,
+    "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml": 0,
+    "https://raw.githubusercontent.com/guhaoxin123/dsh-vpn/main/clash.yaml": 2,
+    "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml": 0
   },
   "live_node_hashes": [
     "7ff11fd6d40dd686d0931b7401d2ee32",
     "e1d0bdb540843c79a1fccfe3d5009be7"
-  ],
-  "sources_as_of": "2026-12-12T08:49:32Z",
-  "hashes_as_of": "2026-12-12T02:27:43Z"
+  ]
 }

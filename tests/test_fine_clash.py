@@ -108,9 +108,9 @@ def test_priority_hashes_come_from_fresh_snapshot_only(tmp_path, monkeypatch):
     assert bf.priority_node_hashes() == {"b" * 32}
 
 
-def test_health_has_two_independent_writers(tmp_path, monkeypatch):
-    # China diagnostic writes hashes; CI writes counts. Each expires on its own
-    # stamp: refreshing CI counts must not renew stale China priority evidence.
+def test_health_has_one_writer_and_one_stamp(tmp_path, monkeypatch):
+    # A China-side measurement writes counts and hashes together, in one shot,
+    # with one timestamp. No CI writer, no per-field stamps, no merge branches.
     health = tmp_path / "source_health.json"
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     url_a = "https://example.invalid/a.yaml"
@@ -119,41 +119,47 @@ def test_health_has_two_independent_writers(tmp_path, monkeypatch):
     b1 = _node("B-ss-b1-b0000001", "b1.example")
     for n, u in ((a1, url_a), (b1, url_b)):
         bf.NODE_SOURCE[n["name"]] = u
-    snap = bf.refresh_china_health([a1, b1], {url_a, url_b}, "china-side test")
+    snap = bf.write_health_snapshot([a1, b1], {url_a, url_b}, "china-side test")
     assert snap["sources"] == {url_a: 1, url_b: 1}
     assert len(snap["live_node_hashes"]) == 2
+    assert "as_of" in snap
+    assert "sources_as_of" not in snap and "hashes_as_of" not in snap
+    assert bf.source_alive_counts() == snap["sources"]
     assert bf.priority_node_hashes() == set(snap["live_node_hashes"])
-    old_hashes = snap["live_node_hashes"]
-
-    ci = bf.refresh_ci_source_counts([a1], {url_a, url_b})
-    assert ci["sources"] == {url_a: 1, url_b: 0}
-    assert ci["live_node_hashes"] == old_hashes   # China evidence untouched
-    assert bf.priority_node_hashes() == set(old_hashes)
 
 
-def test_each_health_field_expires_on_its_own_stamp(tmp_path, monkeypatch):
+def test_health_expires_as_one_snapshot(tmp_path, monkeypatch):
+    # Counts and hashes share one timestamp: a stale snapshot is unknown for
+    # both decisions, never half-fresh.
     health = tmp_path / "source_health.json"
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     old = (datetime.now(timezone.utc) - timedelta(hours=40)).isoformat()
-    fresh = datetime.now(timezone.utc).isoformat()
     health.write_text(json.dumps({
-        "as_of": fresh,
-        "sources_as_of": fresh,
-        "hashes_as_of": old,
+        "as_of": old,
         "sources": {"https://example.invalid/a.yaml": 1},
         "live_node_hashes": ["a" * 32],
     }), encoding="utf-8")
-    assert bf.source_alive_counts() == {"https://example.invalid/a.yaml": 1}
-    assert bf.priority_node_hashes() == set()   # stale hashes, fresh counts
+    assert bf.source_alive_counts() == {}
+    assert bf.priority_node_hashes() == set()
 
 
-def test_ci_does_not_call_china_writer():
-    # A US runner refreshes only source counts; guard against reintroducing a
-    # China-hash write in the CI entry point.
+def test_ci_never_writes_health_snapshot():
+    # A US runner cannot measure China-side reachability. Guard the CI entry
+    # point against reintroducing any health writer.
     import inspect
-    src = inspect.getsource(bf.main)
-    assert "refresh_ci_source_counts" in src
-    assert "refresh_china_health" not in src
+    assert "write_health_snapshot" not in inspect.getsource(bf.main)
+    assert not any(name.startswith("refresh_") and "health" in name
+                   for name in vars(bf))
+
+
+def test_china_health_script_has_one_writer_call():
+    # The China-side writer must have a real, versioned production caller, not
+    # an orphan function driven by a script that lives outside the repo.
+    from pathlib import Path
+    script = Path(bf.__file__).with_name("china_health.py")
+    assert script.is_file()
+    body = script.read_text(encoding="utf-8")
+    assert body.count("write_health_snapshot(") == 1
 
 
 def test_clean_name_is_unique_for_same_name_and_server():

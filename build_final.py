@@ -464,9 +464,11 @@ def valid_node(n):
             return False
         if "short-id" in reality_opts:
             sid = reality_opts["short-id"]
-            # mihomo rejects any short-id that is not hex with an even number
-            # of digits; an empty string means "no short-id" and is valid.
-            if not isinstance(sid, str) or not re.fullmatch(r"(?:[0-9a-fA-F]{2})*", sid):
+            # mihomo rejects a non-hex, odd-length, empty, or overlong
+            # short-id (Reality short-id is 1-8 bytes => 2-16 hex chars).
+            # Absence of the field is handled above (key simply not present).
+            if (not isinstance(sid, str)
+                    or not re.fullmatch(r"(?:[0-9a-fA-F]{2}){1,8}", sid)):
                 return False
     if "plugin-opts" in n and "plugin" not in n:
         return False

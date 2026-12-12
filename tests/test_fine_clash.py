@@ -458,10 +458,12 @@ def test_reality_short_id_must_be_even_hex():
                 "tls": True, "servername": "r.example",
                 "reality-opts": {"public-key": "pk", "short-id": sid}}
 
-    assert bf.valid_node(vless("0123ab")) is True
-    assert bf.valid_node(vless("")) is True
+    assert bf.valid_node(vless("01")) is True
+    assert bf.valid_node(vless("0123456789abcdef")) is True   # 8 bytes
+    assert bf.valid_node(vless("")) is False         # empty short-id crashes mihomo
     assert bf.valid_node(vless("abc")) is False      # odd length
     assert bf.valid_node(vless("zz11")) is False     # non-hex
+    assert bf.valid_node(vless("01" * 9)) is False   # over 8 bytes
     assert bf.valid_node(vless(1234)) is False       # not a string
 
 

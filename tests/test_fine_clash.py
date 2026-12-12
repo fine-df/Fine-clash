@@ -8,7 +8,7 @@ that exercised them went with it.
 import hashlib
 import json
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
 import pytest
@@ -108,31 +108,52 @@ def test_priority_hashes_come_from_fresh_snapshot_only(tmp_path, monkeypatch):
     assert bf.priority_node_hashes() == {"b" * 32}
 
 
-def test_health_snapshot_has_one_write_path(tmp_path, monkeypatch):
-    # China-side measurement builds the snapshot; persistence is a single
-    # argument-free-of-policy write. No preservation flags, no merge branches.
+def test_health_has_two_independent_writers(tmp_path, monkeypatch):
+    # China diagnostic writes hashes; CI writes counts. Each expires on its own
+    # stamp: refreshing CI counts must not renew stale China priority evidence.
     health = tmp_path / "source_health.json"
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     url_a = "https://example.invalid/a.yaml"
     url_b = "https://example.invalid/b.yaml"
     a1 = _node("A-ss-a1-a0000001", "a1.example")
-    a2 = _node("A-ss-a2-a0000002", "a2.example")
     b1 = _node("B-ss-b1-b0000001", "b1.example")
-    for n, u in ((a1, url_a), (a2, url_a), (b1, url_b)):
+    for n, u in ((a1, url_a), (b1, url_b)):
         bf.NODE_SOURCE[n["name"]] = u
-    snap = bf.build_health_snapshot([a1, a2, b1], {url_a, url_b}, "china-side test")
-    assert snap["sources"] == {url_a: 2, url_b: 1}
-    assert len(snap["live_node_hashes"]) == 3
-    assert bf.write_source_health(snap) is snap
+    snap = bf.refresh_china_health([a1, b1], {url_a, url_b}, "china-side test")
+    assert snap["sources"] == {url_a: 1, url_b: 1}
+    assert len(snap["live_node_hashes"]) == 2
     assert bf.priority_node_hashes() == set(snap["live_node_hashes"])
+    old_hashes = snap["live_node_hashes"]
+
+    ci = bf.refresh_ci_source_counts([a1], {url_a, url_b})
+    assert ci["sources"] == {url_a: 1, url_b: 0}
+    assert ci["live_node_hashes"] == old_hashes   # China evidence untouched
+    assert bf.priority_node_hashes() == set(old_hashes)
 
 
-def test_ci_never_writes_health_snapshot():
-    # A US runner cannot measure China-side reachability. Guard the CI entry
-    # point against reintroducing a second writer via a compatibility flag.
+def test_each_health_field_expires_on_its_own_stamp(tmp_path, monkeypatch):
+    health = tmp_path / "source_health.json"
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    old = (datetime.now(timezone.utc) - timedelta(hours=40)).isoformat()
+    fresh = datetime.now(timezone.utc).isoformat()
+    health.write_text(json.dumps({
+        "as_of": fresh,
+        "sources_as_of": fresh,
+        "hashes_as_of": old,
+        "sources": {"https://example.invalid/a.yaml": 1},
+        "live_node_hashes": ["a" * 32],
+    }), encoding="utf-8")
+    assert bf.source_alive_counts() == {"https://example.invalid/a.yaml": 1}
+    assert bf.priority_node_hashes() == set()   # stale hashes, fresh counts
+
+
+def test_ci_does_not_call_china_writer():
+    # A US runner refreshes only source counts; guard against reintroducing a
+    # China-hash write in the CI entry point.
     import inspect
-    assert "write_source_health" not in inspect.getsource(bf.main)
-    assert list(inspect.signature(bf.write_source_health).parameters) == ["snapshot"]
+    src = inspect.getsource(bf.main)
+    assert "refresh_ci_source_counts" in src
+    assert "refresh_china_health" not in src
 
 
 def test_clean_name_is_unique_for_same_name_and_server():

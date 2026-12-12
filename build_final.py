@@ -55,15 +55,16 @@ SOURCES = [
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
 
-# Node priority is NOT hard-coded. A China-side diagnostic writes its measured
-# live-node hashes and per-source counts to source_health.json; CI only reads
-# them. A US runner cannot observe China-side reachability, so it must never
-# write that file. collect_flat() consumes the snapshot for both AUTO ordering
-# and source top-up. A brand-new node needs zero code changes.
+# Node priority is NOT hard-coded. source_health.json has two independently
+# stamped writers: the China-side diagnostic writes live-node hashes (AUTO
+# ordering), and CI writes per-source counts (source top-up) each build. A US
+# runner cannot observe China-side reachability, so it never touches hashes.
+# Each field expires on its own stamp; a new node needs zero code changes.
 #
 # name -> source URL, filled by parse_source(); lets the China-side diagnostic
 # attribute measured live nodes back to their source.
 NODE_SOURCE = {}
+CURRENT_ACTIVE_URLS = set()
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 
@@ -111,41 +112,40 @@ SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
 SOURCE_HEALTH_MAX_AGE_HOURS = 36
 
 
-def source_alive_counts(now=None):
-    """Return only fresh, structurally valid China-side health measurements.
+def _fresh(data, stamp_key, now):
+    """Validate a per-field timestamp and its age. Raises on invalid/stale."""
+    as_of = data.get(stamp_key) or data.get("as_of")
+    if not isinstance(as_of, str) or not as_of.strip():
+        raise ValueError(f"missing {stamp_key} timestamp")
+    measured_at = datetime.fromisoformat(as_of.strip().replace("Z", "+00:00"))
+    if measured_at.tzinfo is None:
+        raise ValueError("timestamp must include a timezone")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("comparison time must include a timezone")
+    age = current.astimezone(timezone.utc) - measured_at.astimezone(timezone.utc)
+    if age < timedelta(minutes=-5):
+        raise ValueError("timestamp is in the future")
+    if age > timedelta(hours=SOURCE_HEALTH_MAX_AGE_HOURS):
+        raise ValueError(f"stale ({age.total_seconds() / 3600:.1f}h; "
+                         f"limit {SOURCE_HEALTH_MAX_AGE_HOURS}h)")
 
-    Missing, malformed, future-dated, or stale snapshots are unknown, never
-    positive health evidence. Unknown sources remain eligible for the later
-    five-service admission gate, but they do not count toward MIN_GOOD_SOURCES.
+
+def source_alive_counts(now=None):
+    """Fresh per-source counts. CI refreshes these every build via its own stamp.
+
+    Missing, malformed, future-dated, or stale values are unknown, never
+    positive evidence. Unknown sources stay eligible for the five-service gate
+    but do not count toward MIN_GOOD_SOURCES.
     """
     try:
-        data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("top-level JSON value must be an object")
-
-        as_of = data.get("as_of")
-        if not isinstance(as_of, str) or not as_of.strip():
-            raise ValueError("missing as_of timestamp")
-        measured_at = datetime.fromisoformat(as_of.strip().replace("Z", "+00:00"))
-        if measured_at.tzinfo is None:
-            raise ValueError("as_of timestamp must include a timezone")
-
-        current = now or datetime.now(timezone.utc)
-        if current.tzinfo is None:
-            raise ValueError("comparison time must include a timezone")
-        age = current.astimezone(timezone.utc) - measured_at.astimezone(timezone.utc)
-        if age < timedelta(minutes=-5):
-            raise ValueError("snapshot timestamp is in the future")
-        if age > timedelta(hours=SOURCE_HEALTH_MAX_AGE_HOURS):
-            raise ValueError(
-                f"snapshot is stale ({age.total_seconds() / 3600:.1f}h; "
-                f"limit {SOURCE_HEALTH_MAX_AGE_HOURS}h)"
-            )
-
+        data = _read_health()
+        if not data:
+            raise ValueError("missing health snapshot")
+        _fresh(data, "sources_as_of", now)
         raw = data.get("sources")
         if not isinstance(raw, dict) or not raw:
             raise ValueError("sources must be a non-empty object")
-
         counts = {}
         for url, value in raw.items():
             if not isinstance(url, str) or not url.startswith("https://"):
@@ -163,60 +163,84 @@ def source_alive_counts(now=None):
             counts[url] = count
         return counts
     except Exception as exc:
-        print(f"source health snapshot ignored: {exc}")
+        print(f"source counts ignored: {exc}")
         return {}
 
 
 def priority_node_hashes():
     """Live-node fingerprints from the freshest China-side measurement.
 
-    Uses the same freshness/structure gate as source_alive_counts so a stale or
-    malformed snapshot never seeds AUTO. Returns a set of 8-char md5 digests
-    matching clean_name(). Empty set means 'no measured evidence', which is a
-    safe no-op (AUTO falls back to the interleaved parse order).
+    Validated against hashes_as_of, independent of CI-updated source counts.
+    Empty set means 'no measured evidence': AUTO falls back to interleaved order.
     """
-    if not source_alive_counts():
-        return set()
     try:
-        data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
+        data = _read_health()
+        if not data:
+            raise ValueError("missing health snapshot")
+        _fresh(data, "hashes_as_of", None)
         hashes = data.get("live_node_hashes")
         if not isinstance(hashes, list):
-            return set()
-        result = set()
-        for value in hashes:
-            if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{32}", value):
-                result.add(value)
-        return result
+            raise ValueError("live_node_hashes must be a list")
+        return {v for v in hashes if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{32}", v)}
     except Exception as exc:
         print(f"priority node hashes ignored: {exc}")
         return set()
 
 
-def build_health_snapshot(live_nodes, active_urls, measurement):
-    """Build a health snapshot from one complete China-side measurement.
-
-    Only a vantage point that can observe China-side reachability may call
-    this. CI runs on a US runner and must never write source_health.json.
-    """
+def _source_counts(live_nodes, active_urls):
     by_source = {url: 0 for url in active_urls}
-    hashes = []
     for node in live_nodes:
         url = NODE_SOURCE.get(node["name"])
         if url in by_source:
             by_source[url] += 1
-        hashes.append(hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest())
-    return {
-        "as_of": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        "measurement": measurement,
-        "sources": by_source,
-        "live_node_hashes": sorted(set(hashes)),
-    }
+    return by_source
 
 
-def write_source_health(snapshot):
-    """Atomically persist a snapshot produced by build_health_snapshot()."""
-    atomic_write_text(SOURCE_HEALTH_FILE, json.dumps(snapshot, ensure_ascii=False, indent=2) + "\n")
-    return snapshot
+def _live_hashes(live_nodes):
+    return sorted({hashlib.md5(fingerprint(n).encode("utf-8", "replace")).hexdigest()
+                   for n in live_nodes})
+
+
+def _read_health():
+    try:
+        data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _write_health(data):
+    data["as_of"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    atomic_write_text(SOURCE_HEALTH_FILE, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    return data
+
+
+def refresh_ci_source_counts(live_nodes, active_urls):
+    """CI five-service gate refreshes ONLY per-source counts.
+
+    A US runner cannot observe China-side reachability, so it must never touch
+    live_node_hashes. Its own timestamp lets source top-up stay fresh every
+    build without falsely renewing China-side priority evidence.
+    """
+    data = _read_health()
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    data["sources"] = _source_counts(live_nodes, active_urls)
+    data["sources_as_of"] = now
+    data["as_of"] = now
+    return _write_health(data)
+
+
+def refresh_china_health(live_nodes, active_urls, measurement):
+    """China-side diagnostic refreshes both hashes and per-source counts."""
+    data = _read_health()
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    data["sources"] = _source_counts(live_nodes, active_urls)
+    data["sources_as_of"] = now
+    data["live_node_hashes"] = _live_hashes(live_nodes)
+    data["hashes_as_of"] = now
+    data["measurement"] = measurement
+    data["as_of"] = now
+    return _write_health(data)
 
 
 DISCOVERY_QUERIES = (
@@ -674,6 +698,8 @@ def collect_flat():
         for src in discover_sources(need, active_urls):
             ingest(src)
 
+    global CURRENT_ACTIVE_URLS
+    CURRENT_ACTIVE_URLS = active_urls
     return _interleave(priority_by_source) + _interleave(per_source)
 
 
@@ -903,7 +929,12 @@ def main():
         print("FATAL: no node passed Gemini, Google Play, YouTube, X and GitHub "
               "service checks; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
-    # CI only reads the health snapshot written by China-side measurement.
+    # CI refreshes only its own source counts so source top-up never goes
+    # stale; China-side priority hashes are left untouched.
+    try:
+        refresh_ci_source_counts(flat, CURRENT_ACTIVE_URLS)
+    except Exception as exc:
+        print(f"WARN: could not refresh CI source counts: {exc}")
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)

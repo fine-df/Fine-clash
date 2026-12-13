@@ -1,20 +1,18 @@
 # -*- coding: utf-8 -*-
-"""Write source_health.json from a China-side router mihomo full-pool test.
+"""中国侧健康快照写入器：经路由器 mihomo API 实测全池节点。
 
-This is the ONLY production writer of the health snapshot. Run it on a
-China-side machine that can reach the router's mihomo external controller.
-It reads which published proxies are actually reachable from China and hands
-them to build_final.write_health_snapshot; there is no second writer and no
-per-field stitching. CI only reads the result.
+这是 source_health.json 唯一的生产写入者，必须在中国侧能访问路由器
+external controller 的机器上运行。CI（美区 runner）只读结果、禁止调用。
 
-Usage:
-    python china_health.py [--controller http://192.168.0.1:9999] [--out PATH]
+节点归因按源前缀匹配 SOURCES；无法归因的节点（如临时补源）不计入
+sources 计数，只会让下轮构建倾向多补源，不会产生错误数据。
 
-Inputs are read-only: the published profile (default: live_clash.yaml in this
-repo, or --profile PATH) provides node definitions; the router API provides
-reachability. Nodes not present in the profile or not reachable are ignored.
+用法:
+    python china_health.py [--controller http://192.168.0.1:9999]
+                           [--profile live_clash.yaml] [--out source_health.json]
 """
 from __future__ import annotations
+
 import argparse
 import concurrent.futures
 import json
@@ -36,9 +34,8 @@ def _get(controller: str, path: str, timeout: int = 20):
 
 
 def measure(controller: str, nodes: list[dict]) -> list[dict]:
-    """Return the subset of `nodes` the China-side router can actually reach."""
+    """返回路由器（中国侧）实测能打开 Google 的节点子集。"""
     url = urllib.parse.quote(PROBE_URL, safe="")
-    names = [str(n["name"]) for n in nodes]
 
     def probe(name: str):
         enc = urllib.parse.quote(name, safe="")
@@ -48,6 +45,7 @@ def measure(controller: str, nodes: list[dict]) -> list[dict]:
         except Exception:
             return 0
 
+    names = [str(n["name"]) for n in nodes]
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
         delays = list(pool.map(probe, names))
     return [n for n, delay in zip(nodes, delays) if delay > 0]
@@ -66,10 +64,9 @@ def main() -> None:
 
     active_urls = set()
     for node in nodes:
-        name = node["name"]
         for src in bf.SOURCES:
-            if name.startswith(src["prefix"]):
-                bf.NODE_SOURCE[name] = src["url"]
+            if node["name"].startswith(src["prefix"]):
+                bf.NODE_SOURCE[node["name"]] = src["url"]
                 active_urls.add(src["url"])
                 break
 

@@ -1,51 +1,46 @@
 # -*- coding: utf-8 -*-
-"""Build the single public Clash/Mihomo profile from LIVE free node sources.
+"""Fine-Clash: 聚合公共免费源，生成唯一四端兼容订阅 live_clash.yaml。
 
-Architecture (2026-10-24, fail-safe flat aggregation):
-- One subscription link (jsDelivr -> live_clash.yaml) is consumed by FOUR clients
-  behind the GFW (iOS/Shadowrocket, Android/mihomo, router/ShellCrash, PC/Clash
-  Verge). Every one of them must be able to PARSE the file and find live nodes.
-- Why a flat `proxies:` list (not proxy-providers):
-    * The router's `check_groups` validator (_fine_sync.sh) HARD-rejects any
-      profile containing `proxy-providers:` (legacy guard), so a provider-based
-      file would make the router refuse the update.
-    * Shadowrocket's Clash parser is partial and does not reliably consume
-      `proxy-providers:` / `use:` — risking the one currently-working end.
-  A flat list is universally parseable, so all four ends stay alive.
-- "Always live" is achieved by aggregating MANY nodes from MULTIPLE free
-  sources (diversity => some always survive), and by CI rebuilding this file
-  on a schedule (every few hours) so the embedded snapshot never freezes.
-  Clients still url-test locally (AUTO group) to pick the fastest.
-- Free-only: sources MUST be public free aggregators. No paid airports, no Bitz,
-  no收费上游 (permanent red line).
+系统契约（改动不得破坏）:
+- 输出为自包含平面 Clash YAML：无 proxy-providers、无 GEOSITE、节点名纯
+  ASCII。Shadowrocket / mihomo / ShellCrash / PC 四端都必须能直接解析。
+- 组结构：Fine(select, AUTO+DIRECT+全量节点, 默认 AUTO) + AUTO(隐藏
+  url-test, 上限 MAX_AUTOTEST_NODES —— Shadowrocket 蜂窝更新会因超大
+  url-test 组挂起)。
+- 健康快照 source_health.json 仅由中国侧 china_health.py 写入，CI 只读；
+  缺失/过期/畸形一律视为未知，不作为正面证据。
+- fail-closed：任何源失败、门控全灭、探测崩溃都拒绝覆盖现有订阅。
+- 免费源为唯一上游，禁止任何付费机场。
+
+流程: collect_flat(源聚合+健康排序+补源) -> probe_service_healthy_nodes
+(Google 准入门控) -> build_config -> atomic_write_text(live_clash.yaml)。
 """
 from __future__ import annotations
+
 import hashlib
 import ipaddress
 import json
 import os
 import re
+import shutil
 import ssl
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.parse
 import urllib.request
-import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
 import yaml
 
 OUT = Path("live_clash.yaml")
+UA = "Fine-clash-builder/1.0 (+https://github.com/fine-df/Fine-clash)"
 
-# ---- Free source catalog -----
-# 2026-12-03 SOURCE SWAP: China-side full-pool testing found 10 live nodes in
-# six public repos out of 4382 candidates. Keep only those sources; sources that
-# produced zero live nodes were dropped. Candidates are now passed through a
-# Mihomo single-service (Google) admission gate in main() before publication. Only four
-# standard types + standard networks are kept for Shadowrocket.
-# Each entry: id, url, prefix (avoid name collisions), take (max per source).
+# ---------------------------------------------------------------------------
+# 配置
+# ---------------------------------------------------------------------------
+
 SOURCES = [
     {"id": "au-main", "url": "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "AU-", "take": 800},
     {"id": "share-daily", "url": "https://raw.githubusercontent.com/share-daily/node/main/clash.yaml", "prefix": "SD-", "take": 600},
@@ -54,24 +49,21 @@ SOURCES = [
     {"id": "free-vpn-lz", "url": "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "LZ-", "take": 400},
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
+MIN_GOOD_SOURCES = 3        # 健康源不足此数则触发补源搜索
+MIN_SOURCE_NODES = 5       # 源至少要产出这么多可解析节点
+SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
+SOURCE_HEALTH_MAX_AGE_HOURS = 36
+SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
+MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
+HEALTH_URL = "https://www.google.com/generate_204"
 
-# Node priority is NOT hard-coded. source_health.json has two independently
-# stamped writers: the China-side diagnostic writes live-node hashes (AUTO
-# ordering), and CI writes per-source counts (source top-up) each build. A US
-# runner cannot observe China-side reachability, so it never touches hashes.
-# Each field expires on its own stamp; a new node needs zero code changes.
-#
-# name -> source URL, filled by parse_source(); lets the China-side diagnostic
-# attribute measured live nodes back to their source.
-NODE_SOURCE = {}
-CURRENT_ACTIVE_URLS = set()
+# 发布准入门控：候选节点必须能经代理打开列出的每个服务。加严/放宽只改这里。
+SERVICE_CHECKS = {
+    "Google": "https://www.google.com/generate_204",
+}
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
-
-# Strict field whitelist per type: only fields present in the config that
-# worked on all four ends for a month. Drops mihomo-private junk fields that
-# Shadowrocket's parser rejects (x-toolall-mihomo, sub_tag, xudp,
-# packet-encoding, delay, xhttp-opts, httpupgrade-opts, client-fingerprint...).
+ALLOWED_NETWORKS = {"ws", "grpc", "tcp", "h2"}
 _COMMON_FIELDS = {"name", "server", "port", "type", "udp"}
 ALLOWED_FIELDS = {
     "ss":     _COMMON_FIELDS | {"cipher", "password", "plugin", "plugin-opts"},
@@ -79,161 +71,35 @@ ALLOWED_FIELDS = {
     "vless":  _COMMON_FIELDS | {"uuid", "flow", "tls", "servername", "skip-cert-verify", "network", "ws-opts", "grpc-opts", "reality-opts", "sni", "alpn"},
     "trojan": _COMMON_FIELDS | {"password", "sni", "alpn", "tls", "skip-cert-verify", "network", "ws-opts", "grpc-opts"},
 }
-# Shadowrocket cannot handle these Clash.Meta network modes.
-ALLOWED_NETWORKS = {"ws", "grpc", "tcp", "h2"}
 ALLOWED_WS_FIELDS = {"path", "headers"}
-# Reality works with public-key + servername alone; mihomo accepts no
-# short-id (= no client fingerprint filter). Upstream short-id values are
-# frequently malformed and crash config parsing, so they are dropped.
-ALLOWED_REALITY_FIELDS = {"public-key"}
 ALLOWED_GRPC_FIELDS = {"grpc-service-name", "grpc-mode"}
-HEALTH_URL = "https://www.google.com/generate_204"  # terminal-side AUTO check uses the required service
+# Reality 只保留 public-key：无 short-id 是 mihomo/四端唯一零风险形态，
+# 上游 short-id 频繁畸形并曾导致 mihomo 解析崩溃。
+ALLOWED_REALITY_FIELDS = {"public-key"}
 
-# Client-side url-test budget. Shadowrocket (Surge core) does not honour mihomo's
-# `lazy` flag and, on cellular, testing hundreds of nodes at once hangs the
-# "updating" spinner. Cap the url-test group so every 4 clients stay responsive.
-MAX_AUTOTEST_NODES = 96
-# Usable nodes are scattered through each upstream list, not clustered at the
-# top. Order each tier by an even sample over its full index range, then
-# interleave sources, so the capped AUTO budget covers the whole pool without
-# probing. Nodes beyond the sample are kept in place: Fine exposes the full pool.
-SAMPLE_NODES_PER_TIER = 20
+# 免费聚合源的垃圾/占位节点名与国内出口节点，一律拒绝。
+JUNK_RE = re.compile(
+    r"(防范|渗透|测试|占位|无效|过期|dead|expired|机场|订阅|示例|demo|fake|"
+    r"test|unknown|null|占位符|临时|失效|不可用|广告|引流)",
+    re.IGNORECASE,
+)
+CN_RE = re.compile(r"(🇨🇳|中国|cn[-_])", re.IGNORECASE)
 
-# ---- Automatic source top-up ----
-# A source is healthy only if China-side measurement says it has live nodes.
-# source_health.json is written by the China-side diagnostic (router mihomo
-# url-test), never by the US CI runner. CI itself never probes nodes: it only
-# reads the measured per-source alive counts. A source counts as good when it
-# yields >= MIN_SOURCE_NODES parseable proxies AND has at least one measured
-# live node. When fewer than MIN_GOOD_SOURCES survive, GitHub search finds
-# recently-updated public free Clash repos that pass the parse gate and they
-# are adopted as replacements. The catalog is generic: a brand-new repo needs
-# zero code changes.
-MIN_GOOD_SOURCES = 3
-MIN_SOURCE_NODES = 5
-SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
-SOURCE_HEALTH_MAX_AGE_HOURS = 36
+# 分流域名
+VIDEO_DOMAINS = ["youtube.com", "youtu.be", "ytimg.com", "googlevideo.com", "netflix.com", "nflxvideo.net", "nflximg.net", "twitch.tv", "ttvnw.net", "vimeo.com"]
+STORE_DOMAINS = ["play.google.com", "googleplay.com", "dl.google.com", "gvt1.com", "gvt2.com", "gvt3.com", "ggpht.com", "microsoft.com", "microsoftstore.com", "apps.microsoft.com", "steampowered.com", "steamcommunity.com"]
+GEMINI_DOMAINS = ["gemini.google.com", "accounts.google.com", "google.com", "googleusercontent.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
+X_DOMAINS = ["x.com", "twitter.com", "t.co", "twimg.com"]
+GITHUB_DOMAINS = ["github.com", "githubusercontent.com", "githubassets.com", "github.io", "github.dev"]
+WECHAT_DIRECT = ["DOMAIN-SUFFIX,weixin.qq.com,DIRECT", "DOMAIN-SUFFIX,wx.qq.com,DIRECT", "DOMAIN-SUFFIX,wechat.com,DIRECT", "DOMAIN-SUFFIX,qpic.cn,DIRECT", "DOMAIN-SUFFIX,qlogo.cn,DIRECT", "DOMAIN-SUFFIX,gtimg.cn,DIRECT", "DOMAIN-SUFFIX,gtimg.com,DIRECT", "DOMAIN-SUFFIX,qq.com,DIRECT", "DOMAIN-SUFFIX,tenpay.com,DIRECT", "DOMAIN-SUFFIX,wechatpay.cn,DIRECT", "DOMAIN-SUFFIX,tencent.com,DIRECT", "DOMAIN-SUFFIX,tencent-cloud.com,DIRECT", "DOMAIN-SUFFIX,myqcloud.com,DIRECT", "DOMAIN-SUFFIX,tencentcos.cn,DIRECT"]
+WPS_DIRECT = ["DOMAIN-SUFFIX,wps.cn,DIRECT", "DOMAIN-SUFFIX,wps.com,DIRECT", "DOMAIN-SUFFIX,kdocs.cn,DIRECT", "DOMAIN-SUFFIX,kdocs.com,DIRECT", "DOMAIN-SUFFIX,kingsoft.com,DIRECT"]
+XIAOMI_DIRECT = ["DOMAIN-SUFFIX,mi.com,DIRECT", "DOMAIN-SUFFIX,xiaomi.com,DIRECT", "DOMAIN-SUFFIX,miwifi.com,DIRECT", "DOMAIN-SUFFIX,miui.com,DIRECT", "DOMAIN-SUFFIX,mijia.com,DIRECT", "DOMAIN-SUFFIX,xiaomi.cn,DIRECT"]
+LOCAL_IOT_DIRECT = ["IP-CIDR,224.0.0.0/4,DIRECT,no-resolve", "IP-CIDR,169.254.0.0/16,DIRECT,no-resolve"]
+PRIVATE_DIRECT = ["DOMAIN-SUFFIX,lan,DIRECT", "DOMAIN-SUFFIX,local,DIRECT", "DOMAIN-SUFFIX,localhost,DIRECT", "DOMAIN-SUFFIX,cn,DIRECT", "DOMAIN-SUFFIX,com.cn,DIRECT", "DOMAIN-SUFFIX,net.cn,DIRECT", "DOMAIN-SUFFIX,gov.cn,DIRECT", "DOMAIN-SUFFIX,edu.cn,DIRECT", "IP-CIDR,10.0.0.0/8,DIRECT,no-resolve", "IP-CIDR,172.16.0.0/12,DIRECT,no-resolve", "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve", "IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"]
+# 订阅 CDN 走国内直连，保证节点全挂时终端仍能拉到订阅自愈。
+SUBSCRIPTION_CDN_DIRECT = ["DOMAIN-SUFFIX,jsdelivr.net,DIRECT"]
 
-
-def _fresh(data, now):
-    """Validate the single measurement timestamp and its age. Raise if stale."""
-    as_of = data.get("as_of")
-    if not isinstance(as_of, str) or not as_of.strip():
-        raise ValueError("missing as_of timestamp")
-    measured_at = datetime.fromisoformat(as_of.strip().replace("Z", "+00:00"))
-    if measured_at.tzinfo is None:
-        raise ValueError("timestamp must include a timezone")
-    current = now or datetime.now(timezone.utc)
-    if current.tzinfo is None:
-        raise ValueError("comparison time must include a timezone")
-    age = current.astimezone(timezone.utc) - measured_at.astimezone(timezone.utc)
-    if age < timedelta(minutes=-5):
-        raise ValueError("timestamp is in the future")
-    if age > timedelta(hours=SOURCE_HEALTH_MAX_AGE_HOURS):
-        raise ValueError(f"stale ({age.total_seconds() / 3600:.1f}h; "
-                         f"limit {SOURCE_HEALTH_MAX_AGE_HOURS}h)")
-
-
-def source_alive_counts(now=None):
-    """Fresh per-source counts from the single China-side measurement.
-
-    Missing, malformed, future-dated, or stale values are unknown, never
-    positive evidence. Unknown sources stay eligible for the Google gate
-    but do not count toward MIN_GOOD_SOURCES.
-    """
-    try:
-        data = _read_health()
-        if not data:
-            raise ValueError("missing health snapshot")
-        _fresh(data, now)
-        raw = data.get("sources")
-        if not isinstance(raw, dict) or not raw:
-            raise ValueError("sources must be a non-empty object")
-        counts = {}
-        for url, value in raw.items():
-            if not isinstance(url, str) or not url.startswith("https://"):
-                raise ValueError("source keys must be HTTPS URLs")
-            if isinstance(value, bool):
-                raise ValueError(f"invalid alive count for {url}")
-            if isinstance(value, int):
-                count = value
-            elif isinstance(value, str) and value.strip().isdigit():
-                count = int(value.strip())
-            else:
-                raise ValueError(f"invalid alive count for {url}")
-            if count < 0:
-                raise ValueError(f"negative alive count for {url}")
-            counts[url] = count
-        return counts
-    except Exception as exc:
-        print(f"source counts ignored: {exc}")
-        return {}
-
-
-def priority_node_hashes():
-    """Live-node fingerprints from the single China-side measurement.
-
-    Same snapshot/timestamp as source counts. Empty set means 'no measured
-    evidence': AUTO falls back to interleaved order.
-    """
-    try:
-        data = _read_health()
-        if not data:
-            raise ValueError("missing health snapshot")
-        _fresh(data, None)
-        hashes = data.get("live_node_hashes")
-        if not isinstance(hashes, list):
-            raise ValueError("live_node_hashes must be a list")
-        return {v for v in hashes if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{32}", v)}
-    except Exception as exc:
-        print(f"priority node hashes ignored: {exc}")
-        return set()
-
-
-def _source_counts(live_nodes, active_urls):
-    by_source = {url: 0 for url in active_urls}
-    for node in live_nodes:
-        url = NODE_SOURCE.get(node["name"])
-        if url in by_source:
-            by_source[url] += 1
-    return by_source
-
-
-def _live_hashes(live_nodes):
-    return sorted({hashlib.md5(fingerprint(n).encode("utf-8", "replace")).hexdigest()
-                   for n in live_nodes})
-
-
-def _read_health():
-    try:
-        data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
-
-
-def _write_health(data):
-    data["as_of"] = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    atomic_write_text(SOURCE_HEALTH_FILE, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-    return data
-
-
-def write_health_snapshot(live_nodes, active_urls, measurement):
-    """Single writer of source_health.json: a China-side measurement.
-
-    Both per-source counts and live-node hashes are written together with one
-    timestamp. CI on a US runner cannot observe China-side reachability and
-    must never call this. The diagnostic script lives in this repo so the
-    writer has a real, versioned production caller.
-    """
-    data = {
-        "measurement": measurement,
-        "sources": _source_counts(live_nodes, active_urls),
-        "live_node_hashes": _live_hashes(live_nodes),
-    }
-    return _write_health(data)
-
-
+# 源发现：多代码托管平台搜索近期更新的公共免费节点仓库。
 DISCOVERY_QUERIES = (
     "clash subscription free",
     "v2ray nodes clash",
@@ -246,12 +112,8 @@ DISCOVERY_PATHS = (
     "output/all.yaml", "nodes/clash.yaml",
 )
 DISCOVERY_PREFIX = "DS"
-# Public code-hosting search providers. Free node lists are not GitHub-only;
-# GitLab / Gitee / Codeberg also host public clash YAML. Adding a new host is a
-# single config entry (zero code change): define how to build its search URL,
-# where the repo list sits in the response, the field names for repo id/branch,
-# how to build a raw file URL, and whether it needs the GitHub token.
-# Every provider is fail-soft: a dead/blocked host simply yields no candidates.
+# 每个平台一条配置（搜索 URL 构建、列表字段、raw 地址、是否带 token），
+# 新增平台零代码改动；任一平台失败只产出空候选，不影响其他平台。
 DISCOVERY_PROVIDERS = (
     {
         "id": "github",
@@ -301,47 +163,22 @@ DISCOVERY_PROVIDERS = (
     },
 )
 
-# Junk / decoy / placeholder node names from free aggregators (not real proxies).
-JUNK_RE = re.compile(
-    r"(防范|渗透|测试|占位|无效|过期|dead|expired|机场|订阅|示例|demo|fake|"
-    r"test|unknown|null|占位符|临时|失效|不可用|广告|引流)",
-    re.IGNORECASE,
-)
-# Domestic "exit" nodes are useless as a GFW bypass in the flat list.
-CN_RE = re.compile(r"(🇨🇳|中国|cn[-_])", re.IGNORECASE)
+# 节点名 -> 源 URL，由 parse_source 填写，供健康快照按源归因。
+NODE_SOURCE: dict[str, str] = {}
 
-VIDEO_DOMAINS = ["youtube.com","youtu.be","ytimg.com","googlevideo.com","netflix.com","nflxvideo.net","nflximg.net","twitch.tv","ttvnw.net","vimeo.com"]
-STORE_DOMAINS = ["play.google.com","googleplay.com","dl.google.com","gvt1.com","gvt2.com","gvt3.com","ggpht.com","microsoft.com","microsoftstore.com","apps.microsoft.com","steampowered.com","steamcommunity.com"]
-GEMINI_DOMAINS = ["gemini.google.com", "accounts.google.com", "google.com", "googleusercontent.com", "generativelanguage.googleapis.com", "googleapis.com", "gstatic.com"]
-X_DOMAINS = ["x.com", "twitter.com", "t.co", "twimg.com"]
-GITHUB_DOMAINS = ["github.com", "githubusercontent.com", "githubassets.com", "github.io", "github.dev"]
-# Admission gate: a node is published only if it can open Google from the
-# terminal's network. China-side truth (source_health.json) is written by
-# china_health.py using the same target. One entry = one required service;
-# adding a service here re-tightens the gate with no code change.
-SERVICE_CHECKS = {
-    "Google": "https://www.google.com/generate_204",
-}
-WECHAT_DIRECT = ["DOMAIN-SUFFIX,weixin.qq.com,DIRECT","DOMAIN-SUFFIX,wx.qq.com,DIRECT","DOMAIN-SUFFIX,wechat.com,DIRECT","DOMAIN-SUFFIX,qpic.cn,DIRECT","DOMAIN-SUFFIX,qlogo.cn,DIRECT","DOMAIN-SUFFIX,gtimg.cn,DIRECT","DOMAIN-SUFFIX,gtimg.com,DIRECT","DOMAIN-SUFFIX,qq.com,DIRECT","DOMAIN-SUFFIX,tenpay.com,DIRECT","DOMAIN-SUFFIX,wechatpay.cn,DIRECT","DOMAIN-SUFFIX,tencent.com,DIRECT","DOMAIN-SUFFIX,tencent-cloud.com,DIRECT","DOMAIN-SUFFIX,myqcloud.com,DIRECT","DOMAIN-SUFFIX,tencentcos.cn,DIRECT"]
-WPS_DIRECT = ["DOMAIN-SUFFIX,wps.cn,DIRECT","DOMAIN-SUFFIX,wps.com,DIRECT","DOMAIN-SUFFIX,kdocs.cn,DIRECT","DOMAIN-SUFFIX,kdocs.com,DIRECT","DOMAIN-SUFFIX,kingsoft.com,DIRECT"]
-XIAOMI_DIRECT = ["DOMAIN-SUFFIX,mi.com,DIRECT","DOMAIN-SUFFIX,xiaomi.com,DIRECT","DOMAIN-SUFFIX,miwifi.com,DIRECT","DOMAIN-SUFFIX,miui.com,DIRECT","DOMAIN-SUFFIX,mijia.com,DIRECT","DOMAIN-SUFFIX,xiaomi.cn,DIRECT"]
-LOCAL_IOT_DIRECT = ["IP-CIDR,224.0.0.0/4,DIRECT,no-resolve","IP-CIDR,169.254.0.0/16,DIRECT,no-resolve"]
-PRIVATE_DIRECT = ["DOMAIN-SUFFIX,lan,DIRECT","DOMAIN-SUFFIX,local,DIRECT","DOMAIN-SUFFIX,localhost,DIRECT","DOMAIN-SUFFIX,cn,DIRECT","DOMAIN-SUFFIX,com.cn,DIRECT","DOMAIN-SUFFIX,net.cn,DIRECT","DOMAIN-SUFFIX,gov.cn,DIRECT","DOMAIN-SUFFIX,edu.cn,DIRECT","IP-CIDR,10.0.0.0/8,DIRECT,no-resolve","IP-CIDR,172.16.0.0/12,DIRECT,no-resolve","IP-CIDR,192.168.0.0/16,DIRECT,no-resolve","IP-CIDR,127.0.0.0/8,DIRECT,no-resolve"]
-# Keep subscription-refresh traffic on domestic-reachable links so the client can
-# re-pull this very file even when its current nodes are slow/dead.
-SUBSCRIPTION_CDN_DIRECT = ["DOMAIN-SUFFIX,jsdelivr.net,DIRECT"]
-
-UA = "Fine-clash-builder/1.0 (+https://github.com/fine-df/Fine-clash)"
+# ---------------------------------------------------------------------------
+# IO 工具
+# ---------------------------------------------------------------------------
 
 
 def fetch_yaml(url, timeout=30, retries=2, quiet=False):
+    """拉取一个 YAML 源；失败返回 None（fail-soft，不中断其他源）。"""
     ctx = ssl.create_default_context()
     for attempt in range(retries + 1):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
-                text = r.read().decode("utf-8", "replace")
-            document = yaml.safe_load(text)
+                document = yaml.safe_load(r.read().decode("utf-8", "replace"))
             if not isinstance(document, dict):
                 raise ValueError("YAML top-level value must be a mapping")
             return document
@@ -353,7 +190,38 @@ def fetch_yaml(url, timeout=30, retries=2, quiet=False):
     return None
 
 
+def atomic_write_text(path, content):
+    """原子替换文本文件：失败时保留旧文件，绝不写半截。"""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            mode = os.stat(path).st_mode & 0o777
+        except OSError:
+            mode = 0o644
+        os.chmod(temp_name, mode)
+        os.replace(temp_name, path)
+    except Exception:
+        try:
+            os.unlink(temp_name)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+# ---------------------------------------------------------------------------
+# 节点校验与清洗
+# ---------------------------------------------------------------------------
+
+
 def fingerprint(n):
+    """节点指纹：只取连接语义字段，改名/无关字段不影响去重与优先级。"""
     keys = ("type", "server", "port", "uuid", "password", "cipher", "sni", "servername")
     return "|".join(str(n.get(k, "")) for k in keys)
 
@@ -384,7 +252,7 @@ def _valid_server(value):
 
 
 def valid_node(n):
-    """Validate the minimum Clash fields before a node can reach the output."""
+    """四端安全的最小字段校验；不通过则节点绝不进入输出。"""
     if not isinstance(n, dict):
         return False
     if not _nonempty_text(n.get("name")) or not _valid_server(n.get("server")):
@@ -429,8 +297,8 @@ def valid_node(n):
         value = n["alterId"]
         if isinstance(value, bool):
             return False
-        if not (isinstance(value, int) or
-                (isinstance(value, str) and value.strip().isdigit())):
+        if not (isinstance(value, int)
+                or (isinstance(value, str) and value.strip().isdigit())):
             return False
         if int(value) < 0:
             return False
@@ -465,24 +333,13 @@ def valid_node(n):
     if reality_opts is not None:
         if node_type != "vless" or not _nonempty_text(reality_opts.get("public-key")):
             return False
-        if "short-id" in reality_opts:
-            sid = reality_opts["short-id"]
-            # mihomo rejects a non-hex, odd-length, empty, or overlong
-            # short-id (Reality short-id is 1-8 bytes => 2-16 hex chars).
-            # Absence of the field is handled above (key simply not present).
-            if (not isinstance(sid, str)
-                    or not re.fullmatch(r"(?:[0-9a-fA-F]{2}){1,8}", sid)):
-                return False
     if "plugin-opts" in n and "plugin" not in n:
         return False
     return True
 
 
 def clean_name(prefix, node):
-    """Build a short ASCII-only proxy name. Au1rxx names (36332, pure ASCII)
-    worked on Shadowrocket for a month; yypool names carry emoji/CJK/#/[] and
-    Shadowrocket fails to update. Name = prefix + type + server + md5(fingerprint)
-    so it is unique, stable and contains no non-ASCII characters."""
+    """纯 ASCII、稳定唯一的节点名（Shadowrocket 无法解析 emoji/CJK 名）。"""
     srv = re.sub(r"[^A-Za-z0-9]", "", str(node.get("server", "")))[:24]
     tag = str(node.get("type", "p"))[:6]
     h = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()[:8]
@@ -490,7 +347,7 @@ def clean_name(prefix, node):
 
 
 def sanitize_node(node):
-    """Strip unsupported fields and reject malformed required/nested values."""
+    """字段白名单清洗；清洗后不合法返回 None。"""
     if not valid_node(node):
         return None
     t = str(node.get("type"))
@@ -519,19 +376,18 @@ def sanitize_node(node):
 
 
 def parse_source(src, seen, quiet=False):
-    """Fetch one source -> four-end-safe, de-duplicated nodes (parse only)."""
+    """拉取一个源 -> 校验、改名、清洗、按指纹去重的节点列表。"""
     doc = fetch_yaml(src["url"], quiet=quiet)
     nodes = []
     if not isinstance(doc, dict):
         return nodes
     raw_nodes = doc.get("proxies")
-    if raw_nodes is None:
-        raw_nodes = []
     if not isinstance(raw_nodes, list):
         return nodes
     for n in raw_nodes:
         if len(nodes) >= src["take"]:
             break
+        # 第一道 valid_node 用原始名做垃圾/国内名过滤（改名会掩盖原名）。
         if not valid_node(n):
             continue
         node = dict(n)
@@ -548,8 +404,12 @@ def parse_source(src, seen, quiet=False):
     return nodes
 
 
+# ---------------------------------------------------------------------------
+# 源发现（补源）
+# ---------------------------------------------------------------------------
+
+
 def _search_provider(provider, q, since, token):
-    """Return a provider's repo list for one query; [] on any failure (fail-soft)."""
     headers = {"User-Agent": UA, "Accept": "application/vnd.github+json"}
     if provider["token"] and token:
         headers["Authorization"] = f"Bearer {token}"
@@ -565,15 +425,7 @@ def _search_provider(provider, q, since, token):
 
 
 def discover_sources(need, existing_urls):
-    """Find up to `need` new public free sources that pass the parse gate.
-
-    Searches several public code hosts (GitHub, GitLab, Gitee, Codeberg) for
-    recently-updated repos, checks candidate YAML paths, and adopts sources
-    yielding >= MIN_SOURCE_NODES safe nodes. Providers are config-driven
-    (DISCOVERY_PROVIDERS): adding a host needs zero code changes. Every host is
-    fail-soft, so a blocked/dead host never breaks discovery from the others.
-    No node is connected to here.
-    """
+    """搜索最多 need 个通过解析门槛的公共免费源；此处不连接任何节点。"""
     found = []
     token = os.environ.get("GITHUB_TOKEN", "")
     since = (datetime.now(timezone.utc) - timedelta(days=21)).date().isoformat()
@@ -584,8 +436,7 @@ def discover_sources(need, existing_urls):
         for q in DISCOVERY_QUERIES:
             if len(found) >= need:
                 break
-            items = _search_provider(provider, q, since, token)
-            for item in items:
+            for item in _search_provider(provider, q, since, token):
                 if len(found) >= need:
                     break
                 if not isinstance(item, dict):
@@ -615,12 +466,120 @@ def discover_sources(need, existing_urls):
     return found
 
 
-def _even_first(nodes, limit):
-    """Order a tier evenly over its full index range, keeping every node.
+# ---------------------------------------------------------------------------
+# 中国侧健康快照（单一真相源）
+# ---------------------------------------------------------------------------
 
-    The first `limit` picks are spread across the source (including its tail),
-    the untouched remainder follows. Fine still exposes the complete pool.
-    """
+
+def _read_health():
+    try:
+        data = json.loads(SOURCE_HEALTH_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _fresh(data, now):
+    """校验唯一时间戳与年龄；过期/未来/缺失即抛错（fail-closed）。"""
+    as_of = data.get("as_of")
+    if not isinstance(as_of, str) or not as_of.strip():
+        raise ValueError("missing as_of timestamp")
+    measured_at = datetime.fromisoformat(as_of.strip().replace("Z", "+00:00"))
+    if measured_at.tzinfo is None:
+        raise ValueError("timestamp must include a timezone")
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        raise ValueError("comparison time must include a timezone")
+    age = current.astimezone(timezone.utc) - measured_at.astimezone(timezone.utc)
+    if age < timedelta(minutes=-5):
+        raise ValueError("timestamp is in the future")
+    if age > timedelta(hours=SOURCE_HEALTH_MAX_AGE_HOURS):
+        raise ValueError(f"stale ({age.total_seconds() / 3600:.1f}h; "
+                         f"limit {SOURCE_HEALTH_MAX_AGE_HOURS}h)")
+
+
+def source_alive_counts(now=None):
+    """新鲜快照的每源活节点数；任何异常返回 {}（未知不算正面证据）。"""
+    try:
+        data = _read_health()
+        if not data:
+            raise ValueError("missing health snapshot")
+        _fresh(data, now)
+        raw = data.get("sources")
+        if not isinstance(raw, dict) or not raw:
+            raise ValueError("sources must be a non-empty object")
+        counts = {}
+        for url, value in raw.items():
+            if not isinstance(url, str) or not url.startswith("https://"):
+                raise ValueError("source keys must be HTTPS URLs")
+            if isinstance(value, bool):
+                raise ValueError(f"invalid alive count for {url}")
+            if isinstance(value, int):
+                count = value
+            elif isinstance(value, str) and value.strip().isdigit():
+                count = int(value.strip())
+            else:
+                raise ValueError(f"invalid alive count for {url}")
+            if count < 0:
+                raise ValueError(f"negative alive count for {url}")
+            counts[url] = count
+        return counts
+    except Exception as exc:
+        print(f"source counts ignored: {exc}")
+        return {}
+
+
+def priority_node_hashes():
+    """中国侧实测活节点指纹；空集表示无测量证据，AUTO 退化为交织顺序。"""
+    try:
+        data = _read_health()
+        if not data:
+            raise ValueError("missing health snapshot")
+        _fresh(data, None)
+        hashes = data.get("live_node_hashes")
+        if not isinstance(hashes, list):
+            raise ValueError("live_node_hashes must be a list")
+        return {v for v in hashes
+                if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{32}", v)}
+    except Exception as exc:
+        print(f"priority node hashes ignored: {exc}")
+        return set()
+
+
+def _source_counts(live_nodes, active_urls):
+    by_source = {url: 0 for url in active_urls}
+    for node in live_nodes:
+        url = NODE_SOURCE.get(node["name"])
+        if url in by_source:
+            by_source[url] += 1
+    return by_source
+
+
+def _live_hashes(live_nodes):
+    return sorted({hashlib.md5(fingerprint(n).encode("utf-8", "replace")).hexdigest()
+                   for n in live_nodes})
+
+
+def write_health_snapshot(live_nodes, active_urls, measurement):
+    """source_health.json 的唯一生产写入者：一次测量同时写下计数与指纹，
+    共用一个时间戳。CI（美区 runner）测不到中国侧可达性，禁止调用。"""
+    data = {
+        "measurement": measurement,
+        "sources": _source_counts(live_nodes, active_urls),
+        "live_node_hashes": _live_hashes(live_nodes),
+        "as_of": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+    }
+    atomic_write_text(SOURCE_HEALTH_FILE, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+    return data
+
+
+# ---------------------------------------------------------------------------
+# 聚合与排序
+# ---------------------------------------------------------------------------
+
+
+def _even_first(nodes, limit):
+    """对层内节点按索引区间均匀抽样排前，其余保持原序跟在后面。"""
     count = min(limit, len(nodes))
     if not count:
         return list(nodes)
@@ -631,7 +590,7 @@ def _even_first(nodes, limit):
 
 
 def _interleave(groups):
-    """Round-robin across sources so no single source owns the group head."""
+    """跨源轮转交织，防止大源垄断 AUTO 头部。"""
     result = []
     for i in range(max((len(g) for g in groups), default=0)):
         for group in groups:
@@ -641,20 +600,10 @@ def _interleave(groups):
 
 
 def collect_flat():
-    """Aggregate a fresh, prefixed, de-duplicated flat node list for all clients.
-
-    Source top-up: a source is healthy only if BOTH it yields
-    MIN_SOURCE_NODES parseable proxies AND the China-side health snapshot
-    reports live nodes. If fewer than MIN_GOOD_SOURCES survive, search GitHub
-    and adopt replacements. This collector does not probe individual nodes;
-    main() subsequently applies the Mihomo Google admission gate. The
-    China-side snapshot still controls source-level top-up and ordering. Each
-    remaining source is emitted even-sample first and sources are interleaved
-    so the capped AUTO group covers the pool.
-    """
+    """聚合全部源的平面节点列表：实测活节点层在前（跨源交织），
+    其余层均匀抽样在后；健康源不足时自动补源。"""
     seen = set()
-    per_source = []
-    priority_by_source = []
+    per_source, priority_by_source = [], []
     good_sources = 0
     active_urls = set()
     alive_counts = source_alive_counts()
@@ -695,24 +644,22 @@ def collect_flat():
         for src in discover_sources(need, active_urls):
             ingest(src)
 
-    global CURRENT_ACTIVE_URLS
-    CURRENT_ACTIVE_URLS = active_urls
     return _interleave(priority_by_source) + _interleave(per_source)
 
 
+# ---------------------------------------------------------------------------
+# 配置生成
+# ---------------------------------------------------------------------------
+
+
 def build_proxy_groups(flat_names):
-    fine_proxies = ["AUTO", "DIRECT"] + flat_names
-    # Every published node has passed the Google remote admission gate.
-    # Keep AUTO capped for Shadowrocket import performance. collect_flat puts
-    # measured-live fingerprints first but interleaves them across sources, so
-    # one prolific source cannot crowd the cap and hide other sources' live
-    # nodes. Local url-test then picks the actually reachable one.
+    """Fine(全量+AUTO+DIRECT, 默认 AUTO) + AUTO(隐藏 url-test, 截断到上限)。"""
     auto_proxies = flat_names[:MAX_AUTOTEST_NODES]
     return [
         {
             "name": "Fine",
             "type": "select",
-            "proxies": fine_proxies,
+            "proxies": ["AUTO", "DIRECT"] + flat_names,
             "default-selected": "AUTO" if flat_names else "DIRECT",
         },
         {
@@ -750,8 +697,8 @@ def build_config(flat_nodes):
         "ipv6": False,
         "unified-delay": False,
         "tcp-concurrent": True,
-        # Keep the operator-selected live node across updates. Router adds a
-        # single-node fallback to AUTO if that selection is actually dead.
+        # store-selected: 更新时保留终端手工选中的节点；路由器侧另有
+        # selected_fallback.sh 在该节点实际失效时切回 AUTO。
         "profile": {"store-selected": True},
         "proxies": flat_nodes,
         "proxy-groups": build_proxy_groups(flat_names),
@@ -781,8 +728,13 @@ def build_config(flat_nodes):
     }
 
 
+# ---------------------------------------------------------------------------
+# 发布准入门控（CI runner 出口）
+# ---------------------------------------------------------------------------
+
+
 def filter_nodes_by_service_results(nodes, delay_maps):
-    """Keep only nodes that passed every required service probe."""
+    """只保留通过全部服务探测的节点；结果数量与配置不符即 fail-closed。"""
     if len(delay_maps) != len(SERVICE_CHECKS):
         return []
     passed = {str(n.get("name")) for n in nodes}
@@ -797,18 +749,16 @@ def filter_nodes_by_service_results(nodes, delay_maps):
 
 
 def probe_service_healthy_nodes(nodes):
-    """Probe each candidate through Mihomo against all required services.
+    """用本地 mihomo 实测每个候选节点能否打开全部必需服务。
 
-    These probes run from the GitHub Actions runner's egress region. They are
-    a strict remote admission gate, not a substitute for the terminal's local
-    url-test or a guarantee that every terminal ISP/region sees identical
-    reachability.
+    这是 runner 出口的准入门控，不是中国侧可达性保证；终端本地 AUTO 才是
+    最终裁判。mihomo 启动/探测失败即抛错（fail-loud，stderr 直接可见）。
     """
     if not nodes:
         return []
     mihomo_bin = os.environ.get("MIHOMO_BIN") or shutil.which("mihomo")
     if not mihomo_bin:
-        raise RuntimeError("Mihomo binary is required for the Google quality gate")
+        raise RuntimeError("Mihomo binary is required for the service quality gate")
     names = [str(n["name"]) for n in nodes]
     controller = "http://127.0.0.1:19091"
     with tempfile.TemporaryDirectory(prefix="fine-clash-probe-") as workdir:
@@ -884,8 +834,7 @@ def probe_service_healthy_nodes(nodes):
                 )
                 print(f"service gate [{service}]: {passed}/{len(nodes)} passed")
             healthy = filter_nodes_by_service_results(nodes, delay_maps)
-            print(f"service gate [GOOGLE]: {len(healthy)}/{len(nodes)} passed "
-                  "(GitHub Actions runner egress)")
+            print(f"service gate: {len(healthy)}/{len(nodes)} admitted")
             return healthy
         finally:
             proc.terminate()
@@ -896,35 +845,12 @@ def probe_service_healthy_nodes(nodes):
                 proc.wait(timeout=5)
 
 
-def atomic_write_text(path, content):
-    """Atomically replace a text file while preserving the previous file on failure."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent)
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        try:
-            mode = os.stat(path).st_mode & 0o777
-        except OSError:
-            mode = 0o644
-        os.chmod(temp_name, mode)
-        os.replace(temp_name, path)
-    except Exception:
-        try:
-            os.unlink(temp_name)
-        except FileNotFoundError:
-            pass
-        raise
+# ---------------------------------------------------------------------------
+# 主流程
+# ---------------------------------------------------------------------------
 
 
 def main():
-    if len(sys.argv) > 1:
-        print(f"build_final.py: ignoring legacy arg {sys.argv[1]!r} (no longer used)")
     flat = collect_flat()
     if not flat:
         print("FATAL: no usable free nodes aggregated from any source; "
@@ -932,24 +858,19 @@ def main():
         raise SystemExit(1)
     flat = probe_service_healthy_nodes(flat)
     if not flat:
-        print("FATAL: no node passed the Google service check; "
+        print("FATAL: no node passed the service admission gate; "
               "refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
-    # CI only reads the health snapshot written by the China-side diagnostic.
-    # A US runner must never overwrite China-side reachability evidence.
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)
     now_version = int(datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
     previous_version = 0
     if OUT.is_file():
-        try:
-            m = re.match(r"^#.*?fine-clash-version:(\d+).*?\n",
-                         OUT.read_text(encoding="utf-8"))
-            if m:
-                previous_version = int(m.group(1))
-        except OSError:
-            pass
+        m = re.match(r"^#.*?fine-clash-version:(\d+).*?\n",
+                     OUT.read_text(encoding="utf-8"))
+        if m:
+            previous_version = int(m.group(1))
     version = str(max(now_version, previous_version + 1))
     header = (f"# fine-clash-unified-v4 | fine-clash-version:{version} | "
               f"Fine=free-live-pool | CN->DIRECT | MATCH->Fine | "

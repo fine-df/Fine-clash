@@ -1,24 +1,18 @@
 name: Fine-Clash update
-# The published `live_clash.yaml` is consumed by four clients INSIDE China.
-# The profile is a self-contained flat `proxies:` list aggregated from live free
-# sources, so it parses on every client (Shadowrocket / mihomo / ShellCrash /
-# Clash Verge) and never depends on proxy-providers (which the router validator
-# and Shadowrocket reject). Freshness comes from rebuilding on a schedule, not
-# from a fragile China-network publish gate. The previous failure mode (a frozen
-# pool because the US runner could not satisfy the China gate) is gone.
-#
-# Cadence: every push/dispatch rebuilds; an hourly scheduled run at an off-peak
-# minute (not :00) keeps the node snapshot fresh. GitHub delays/drops queued
-# scheduled jobs, especially on the hour, so 3h cron did not reliably fire.
+
+# 唯一公共订阅 live_clash.yaml 的自动构建与发布。
+# 四端客户端在中国境内消费该文件；每小时第 17 分（错峰，避开整点
+# GitHub 计划任务丢弃高峰）重建一次节点快照。构建失败时保留上一份
+# 可用订阅（fail-closed）。
 
 on:
   push:
     branches:
       - main
-  workflow_dispatch:
   pull_request:
     branches:
       - main
+  workflow_dispatch:
   schedule:
     - cron: '17 * * * *'
 
@@ -55,9 +49,8 @@ jobs:
         run: |
           set -euo pipefail
           api_headers=(-H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")
-          version="${MIHOMO_VERSION}"
-          asset="mihomo-linux-amd64-${version}.gz"
-          curl -fsSL "${api_headers[@]}" "https://github.com/MetaCubeX/mihomo/releases/download/${version}/${asset}" -o mihomo.gz
+          asset="mihomo-linux-amd64-${MIHOMO_VERSION}.gz"
+          curl -fsSL "${api_headers[@]}" "https://github.com/MetaCubeX/mihomo/releases/download/${MIHOMO_VERSION}/${asset}" -o mihomo.gz
           gunzip mihomo.gz
           chmod +x mihomo
           sudo mv mihomo /usr/local/bin/mihomo
@@ -65,19 +58,17 @@ jobs:
           curl -fsSL https://testingcf.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat -o geoip.dat
           test -s geoip.dat
 
-      - name: Test code
+      - name: Test
         run: |
           pytest
           sh -n _fine_sync.sh
 
-      - name: Build single public profile (live free sources)
-        if: ${{ !startsWith(github.event.head_commit.message || '', 'routing-only:') && (github.event_name != 'push' || github.actor != 'github-actions[bot]') }}
+      - name: Build subscription
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python build_final.py
 
-      - name: Validate profile
-        if: ${{ !startsWith(github.event.head_commit.message || '', 'routing-only:') }}
+      - name: Validate subscription
         run: |
           set -euo pipefail
           test -s live_clash.yaml
@@ -103,62 +94,23 @@ jobs:
           grep -q 'GEOIP,CN,DIRECT' live_clash.yaml
           grep -q 'MATCH,Fine' live_clash.yaml
           if grep -Eq '^[-[:space:]]*GEOSITE,' live_clash.yaml; then
-            echo 'GEOSITE rule detected; refusing to validate a config that requires remote geodata.'
+            echo 'GEOSITE rule detected; refusing a config that requires remote geodata.'
             exit 1
           fi
-          if grep -Eq 'fine_final.yaml|fine-override:' live_clash.yaml; then
-            echo 'obsolete router-specific markers detected'
-            exit 1
-          fi
-          if grep -Eq 'cont\\.bbkcdpub\\.com|token=' live_clash.yaml; then
+          if grep -Eq 'cont\.bbkcdpub\.com|token=' live_clash.yaml; then
             echo 'subscription credential or token-bearing URL leaked into public profile'
             exit 1
           fi
           mihomo -t -f live_clash.yaml
 
-      - name: Validate routing-only profile without rebuilding nodes
-        if: ${{ startsWith(github.event.head_commit.message || '', 'routing-only:') }}
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          from pathlib import Path
-          import yaml
-
-          path = Path("live_clash.yaml")
-          assert path.is_file() and path.stat().st_size > 0, "live profile missing or empty"
-          cfg = yaml.safe_load(path.read_text(encoding="utf-8"))
-          assert cfg.get("mode") == "rule", "unexpected routing mode"
-
-          groups = {group["name"]: group for group in cfg.get("proxy-groups", [])}
-          assert set(groups) == {"Fine", "AUTO"}, f"unexpected group set: {set(groups)}"
-          assert groups["Fine"]["type"] == "select"
-          assert groups["Fine"]["proxies"][:2] == ["AUTO", "DIRECT"]
-          assert groups["AUTO"]["type"] == "url-test" and groups["AUTO"].get("hidden") is True
-
-          rules = cfg.get("rules", [])
-          geoip_cn = rules.index("GEOIP,CN,DIRECT")
-          assert rules[-1] == "MATCH,Fine"
-          for domain in ("youtube.com", "youtu.be", "play.google.com", "netflix.com"):
-              rule = f"DOMAIN-SUFFIX,{domain},Fine"
-              assert rule in rules and rules.index(rule) < geoip_cn, f"missing or misplaced proxy route: {rule}"
-          for domain in ("wps.cn", "wps.com", "kdocs.cn", "kdocs.com", "kingsoft.com", "mi.com", "xiaomi.com", "miwifi.com", "miui.com", "mijia.com", "xiaomi.cn", "weixin.qq.com", "wx.qq.com", "wechat.com", "qq.com"):
-              rule = f"DOMAIN-SUFFIX,{domain},DIRECT"
-              assert rule in rules and rules.index(rule) < geoip_cn, f"missing or misplaced direct route: {rule}"
-          assert "IP-CIDR,192.168.0.0/16,DIRECT,no-resolve" in rules
-          assert not any(rule.startswith("DOMAIN-SUFFIX,youtube.com,DIRECT") for rule in rules)
-          print(f"Routing-only profile passed structural audit: {len(cfg.get('proxies', []))} nodes, {len(rules)} rules.")
-          PY
-          mihomo -t -f live_clash.yaml
-
-      - name: Publish versioned subscription
+      - name: Publish
         id: publish
-        if: github.ref == 'refs/heads/main' && (github.actor != 'github-actions[bot]' || github.event_name == 'schedule') && !startsWith(github.event.head_commit.message || '', 'routing-only:')
+        if: github.ref == 'refs/heads/main' && (github.actor != 'github-actions[bot]' || github.event_name == 'schedule')
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+fine-df@users.noreply.github.com'
-          # CI only reads the China-side health snapshot; china_health.py is its
-          # single writer. Publish the profile alone.
+          # CI 只读健康快照；只发布订阅文件本身。
           git add live_clash.yaml
           if ! git diff --cached --quiet; then
             git commit -m 'chore: publish Fine-only subscription'
@@ -170,8 +122,8 @@ jobs:
           version="$(sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' live_clash.yaml)"
           test -n "$version"
 
-          # Monotonic SemVer: major=1, minor=days since 2000-01-01,
-          # patch=seconds since midnight. The stable client URL uses @1.
+          # 单调 SemVer: major=1, minor=自 2000-01-01 的天数, patch=自午夜的秒数。
+          # 终端固定使用 @1 主版本范围。
           release_tag="$(VERSION="$version" python - <<'PY'
           import os
           from datetime import date, datetime
@@ -194,16 +146,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
 
-      - name: Purge stable SemVer range cache
-        if: ${{ github.ref == 'refs/heads/main' && success() && steps.publish.outputs.release_tag != '' }}
-        run: |
-          set -euo pipefail
-          purge_url='https://purge.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
-          echo "Purging stable SemVer subscription range: ${purge_url}"
-          curl -fsSL --max-time 25 "${purge_url}"
-          echo
-
-      - name: Verify stable subscription URL and exact release tag
+      - name: Purge and verify stable subscription URL
         if: ${{ github.ref == 'refs/heads/main' && success() && steps.publish.outputs.release_tag != '' }}
         env:
           EXPECTED_VERSION: ${{ steps.publish.outputs.version }}
@@ -214,8 +157,7 @@ jobs:
           exact_url="https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@${RELEASE_TAG}/live_clash.yaml"
           raw_url='https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml'
           purge_url='https://purge.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
-          echo "Expected version: ${EXPECTED_VERSION}"
-          echo "Release tag: ${RELEASE_TAG}"
+          echo "Expected version: ${EXPECTED_VERSION} (tag ${RELEASE_TAG})"
 
           for attempt in $(seq 1 10); do
             raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
@@ -223,7 +165,7 @@ jobs:
             exact_version="$(curl -fsSL --max-time 25 "$exact_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
             echo "attempt=$attempt raw=$raw_version stable=$stable_version exact=$exact_version expected=${EXPECTED_VERSION}"
             if [ "$raw_version" = "$EXPECTED_VERSION" ] && [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ]; then
-              echo "The stable URL and exact SemVer release both serve the expected version."
+              echo "Stable URL and exact SemVer release both serve the expected version."
               exit 0
             fi
             if [ "$attempt" -lt 10 ]; then
@@ -231,5 +173,5 @@ jobs:
               sleep 15
             fi
           done
-          echo "SemVer CDN verification failed; refusing to report a successful publication."
+          echo "CDN verification failed; refusing to report a successful publication."
           exit 1

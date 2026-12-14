@@ -1,7 +1,6 @@
 """Fine-Clash 订阅管线测试。
 
-覆盖生成器（build_final.py）、中国侧写入器（china_health.py）与
-路由器同步脚本（_fine_sync.sh）的全部行为契约。
+覆盖生成器（build_final.py）与路由器同步脚本（_fine_sync.sh）的行为契约。
 """
 import hashlib
 import json
@@ -13,8 +12,6 @@ import pytest
 import yaml
 
 import build_final as bf
-import china_health as ch
-import relay_watch as rw
 
 FINE_SYNC = Path(__file__).resolve().parent.parent / "_fine_sync.sh"
 

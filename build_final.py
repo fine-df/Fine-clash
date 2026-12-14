@@ -64,6 +64,16 @@ SERVICE_CHECKS = {
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 ALLOWED_NETWORKS = {"ws", "grpc", "tcp", "h2"}
+# mihomo/shadowsocks 支持的 method。一个非法 cipher 会让 mihomo 拒绝整份 probe
+# 配置（fail-closed 全批阵亡），故在校验期剔除。vmess 的 cipher 语义不同，不在此列。
+SS_CIPHERS = {
+    "aes-128-gcm", "aes-192-gcm", "aes-256-gcm",
+    "aes-128-cfb", "aes-192-cfb", "aes-256-cfb",
+    "aes-128-ctr", "aes-192-ctr", "aes-256-ctr",
+    "chacha20-ietf", "chacha20-ietf-poly1305", "xchacha20-ietf-poly1305",
+    "rc4-md5", "salsa20", "chacha20",
+    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305",
+}
 _COMMON_FIELDS = {"name", "server", "port", "type", "udp"}
 ALLOWED_FIELDS = {
     "ss":     _COMMON_FIELDS | {"cipher", "password", "plugin", "plugin-opts"},
@@ -279,6 +289,8 @@ def valid_node(n):
     node_type = str(n["type"])
     if node_type == "ss":
         if not _nonempty_text(n.get("cipher")) or not _nonempty_text(n.get("password")):
+            return False
+        if str(n["cipher"]).strip().lower() not in SS_CIPHERS:
             return False
     elif node_type in {"vmess", "vless"}:
         if not _nonempty_text(n.get("uuid")):

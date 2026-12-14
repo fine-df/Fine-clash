@@ -473,6 +473,19 @@ def test_valid_node_rejects_invalid_ports_and_missing_credentials():
     assert not bf.valid_node({k: v for k, v in trojan.items() if k != "password"})
 
 
+def test_valid_node_rejects_illegal_ss_cipher():
+    # 非法 ss method 会让 mihomo 拒绝整份 probe 配置，必须在校验期剔除。
+    ss = lambda c: dict(_node("ss", "a.example"), cipher=c)
+    assert bf.valid_node(ss("aes-256-gcm"))
+    assert bf.valid_node(ss("chacha20-ietf-poly1305"))
+    assert not bf.valid_node(ss("chacha20-poly1305"))
+    assert not bf.valid_node(ss(""))
+    # vmess 的 cipher 语义不同，不受 ss 白名单约束。
+    vmess = {"name": "vm", "server": "v.example", "port": 443,
+             "type": "vmess", "uuid": "u", "cipher": "auto"}
+    assert bf.valid_node(vmess)
+
+
 def test_sanitize_node_rejects_malformed_nested_options():
     node = _node("bad-ws", "bad-ws.example")
     node["network"] = "ws"

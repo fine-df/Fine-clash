@@ -760,6 +760,37 @@ def filter_nodes_by_service_results(nodes, delay_maps):
     return [n for n in nodes if str(n.get("name")) in passed]
 
 
+def prune_unparseable_nodes(nodes, mihomo_bin, workdir):
+    """用 mihomo -t 二分隔离无法解析的节点，返回可解析子集。
+
+    通用防线：mihomo 解析配置是全有全无——任一节点的任意畸形字段
+    （short-id、cipher 或未来未知字段）都会让整批配置启动失败。逐个
+    隔离后，坏节点不再连坐好节点，也无需为每种畸形字段各打一个补丁。
+    """
+    def accepts(batch):
+        cfg = {"proxies": batch, "rules": ["MATCH,DIRECT"]}
+        path = Path(workdir) / "parsecheck.yaml"
+        path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+        return subprocess.run(
+            [mihomo_bin, "-t", "-d", workdir, "-f", str(path)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        ).returncode == 0
+
+    def divide(batch):
+        if accepts(batch):
+            return batch
+        if len(batch) == 1:
+            return []
+        mid = len(batch) // 2
+        return divide(batch[:mid]) + divide(batch[mid:])
+
+    kept = divide(nodes)
+    dropped = len(nodes) - len(kept)
+    if dropped:
+        print(f"parse gate: isolated {dropped} unparseable node(s)")
+    return kept
+
+
 def probe_service_healthy_nodes(nodes):
     """用本地 mihomo 实测每个候选节点能否打开全部必需服务。
 
@@ -771,9 +802,12 @@ def probe_service_healthy_nodes(nodes):
     mihomo_bin = os.environ.get("MIHOMO_BIN") or shutil.which("mihomo")
     if not mihomo_bin:
         raise RuntimeError("Mihomo binary is required for the service quality gate")
-    names = [str(n["name"]) for n in nodes]
     controller = "http://127.0.0.1:19091"
     with tempfile.TemporaryDirectory(prefix="fine-clash-probe-") as workdir:
+        nodes = prune_unparseable_nodes(nodes, mihomo_bin, workdir)
+        if not nodes:
+            return []
+        names = [str(n["name"]) for n in nodes]
         cfg = {
             "mixed-port": 17891,
             "allow-lan": False,

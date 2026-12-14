@@ -473,6 +473,29 @@ def test_valid_node_rejects_invalid_ports_and_missing_credentials():
     assert not bf.valid_node({k: v for k, v in trojan.items() if k != "password"})
 
 
+def test_prune_unparseable_isolates_by_predicate(monkeypatch, tmp_path):
+    """mihomo 全有全无解析：坏节点被二分隔离，好节点顺序不变。"""
+    def fake_run(cmd, **kwargs):
+        cfg_path = Path(cmd[cmd.index("-f") + 1])
+        data = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        broken = any(n["name"].startswith("BAD") for n in data["proxies"])
+        return subprocess.CompletedProcess(cmd, 1 if broken else 0)
+
+    monkeypatch.setattr(bf.subprocess, "run", fake_run)
+    names = ["A", "BAD-1", "C", "D", "BAD-2", "F", "G", "H"]
+    nodes = [dict(_node(n, "a.example")) for n in names]
+    kept = bf.prune_unparseable_nodes(nodes, "mihomo", str(tmp_path))
+    assert [n["name"] for n in kept] == ["A", "C", "D", "F", "G", "H"]
+
+
+def test_prune_unparseable_all_bad_returns_empty(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        bf.subprocess, "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1))
+    nodes = [dict(_node(n, "a.example")) for n in ("A", "B")]
+    assert bf.prune_unparseable_nodes(nodes, "mihomo", str(tmp_path)) == []
+
+
 def test_valid_node_rejects_illegal_ss_cipher():
     # 非法 ss method 会让 mihomo 拒绝整份 probe 配置，必须在校验期剔除。
     ss = lambda c: dict(_node("ss", "a.example"), cipher=c)

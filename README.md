@@ -16,7 +16,7 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
   → mihomo Google 准入门控 → 写 `live_clash.yaml`。任何环节失败整轮失败，
   保留上一份订阅（fail-closed）。
 - `china_health.py` — 中国侧健康快照 `source_health.json` 的唯一写入者：
-  经路由器 mihomo API 实测全池节点能否打开 Google。CI 只读不写。
+  经路由器 mihomo API 实测全池节点是否逐项通过 Gemini、Google Play、YouTube、X、GitHub 五项检测。CI 只读不写。
 - `_fine_sync.sh` — 路由器同步脚本：下载 → 结构校验 → 版本比较 →
   mihomo 自检 → 原子替换 → 重启。
 - `.github/workflows/update.yml` — CI：每小时构建，测试全绿 + 结构校验 +
@@ -46,18 +46,22 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 
 ## 服务质量门槛
 
-发布前 CI 用 mihomo 核心经每个候选节点探测 `SERVICE_CHECKS` 列出的服务
-（当前仅 Google generate_204）。无节点通过则本轮失败。加严/放宽只改
-`SERVICE_CHECKS`，不改代码。
+正式订阅的节点必须逐个通过以下五项检测，少一项都不得进入发布文件：
 
-中国侧真实可达性由 `china_health.py` 用同一目标实测写入快照：
-- 快照缺失 / 过期（36 小时）/ 畸形 → 一律视为未知，不作正面证据。
-- 实测 0 活的源整源排除；健康源不足 3 个则自动搜索 GitHub / GitLab /
-  Gitee / Codeberg 补源。
-- 实测活节点排到 AUTO 前部（跨源交织）。
+| 服务 | 探测地址 | 准入标准 |
+|---|---|---|
+| Gemini | `https://gemini.google.com/` | HTTP 200–399 |
+| Google Play | `https://play.google.com/` | HTTP 200–399 |
+| YouTube | `https://www.youtube.com/generate_204` | HTTP 200–399 |
+| X | `https://x.com/` | HTTP 200–399 |
+| GitHub | `https://github.com/` | HTTP 200–399 |
 
-终端 AUTO 由客户端本地 url-test 最终选优（300 秒间隔，Google generate_204）。
+发布前 CI 使用 Mihomo 对每个候选节点逐项探测；节点必须五项全通过。结果缺失、探测器异常或只通过部分服务，一律不准入。无节点通过时本轮构建失败，保留上一份订阅，不以低质量节点凑数。
 
-**边界说明**：发布门槛在 runner 出口网络测试，不构成对所有地区/运营商
-的保证；终端本地 AUTO 负责按当前网络复测选优。公开免费节点不保证长期
-可用。
+中国侧 `china_health.py` 使用路由器 Mihomo API 对同一节点执行相同五项检测；只有五项全部通过才写入健康快照。快照缺失、过期（36 小时）或畸形，一律视为未知，不作为正面证据。实测 0 活的源整源排除；健康源不足 3 个则自动搜索 GitHub / GitLab / Gitee / Codeberg 补源；实测活节点排到 AUTO 前部（跨源交织）。
+
+终端 AUTO 仍由客户端本地 url-test 进行延迟选择，间隔 300 秒，测试 `https://www.youtube.com/generate_204`。这是速度排序，不替代五项服务准入。`relay_watch.py` 还会逐项检测终端当前出口及候选节点；只选五项全通过的节点。
+
+### 恢复监视器运行边界
+
+`relay_watch.py` 当前运行在一台管理机上，不是 ShellCrash 路由器内置任务；它需要该管理机定时调用（建议 2 分钟一次）、能够访问路由器管理接口及 GitHub API，并在同目录本地 `.env` 中配置 `ROUTER_SSH_PASSWORD`。安装依赖使用 `pip install -r requirements-relay.txt`。管理机关闭或无法访问 GitHub 时，路由器不会因此获得即时远端补源能力；因此这仍不是纯路由器端的无人值守实现。

@@ -13,7 +13,7 @@
 - 免费源为唯一上游，禁止任何付费机场。
 
 流程: collect_flat(源聚合+健康排序+补源) -> probe_service_healthy_nodes
-(Google 准入门控) -> build_config -> atomic_write_text(live_clash.yaml)。
+(五项服务准入门控) -> build_config -> atomic_write_text(live_clash.yaml)。
 """
 from __future__ import annotations
 
@@ -102,11 +102,15 @@ MAX_DISCOVERED_SOURCES = 12
 SOURCE_HEALTH_MAX_AGE_HOURS = 36
 SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
 MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
-HEALTH_URL = "https://www.google.com/generate_204"
+HEALTH_URL = "https://www.youtube.com/generate_204"
 
 # 发布准入门控：候选节点必须能经代理打开列出的每个服务。加严/放宽只改这里。
 SERVICE_CHECKS = {
-    "Google": "https://www.google.com/generate_204",
+    "Gemini": "https://gemini.google.com/",
+    "Google Play": "https://play.google.com/",
+    "YouTube": "https://www.youtube.com/generate_204",
+    "X": "https://x.com/",
+    "GitHub": "https://github.com/",
 }
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}

@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
-"""路由器无节点闭环：探测 -> 优选可用节点 -> 触发 CI 强制补源 -> 更新订阅。
+"""路由器质量恢复：五项服务检测 -> 本地优选 -> 触发远端补源 -> 更新订阅。
 
-由本机定时任务每 2 分钟调用一次。只使用 ShellCrash 已有的管理 API 与
-task.sh 104；GitHub token 从本机 git 凭据管理器读取，不落盘、不上路由器。
+本脚本运行在一台能访问路由器管理接口和 GitHub API 的管理机上，
+建议每 2 分钟调用一次。它不是路由器内置任务；管理机关闭时不会触发。
+路由器 SSH 密码从同目录被 .gitignore 排除的 .env 文件或环境变量读取。
 """
 from __future__ import annotations
 
@@ -10,6 +11,8 @@ import argparse
 import concurrent.futures
 import json
 import os
+import re
+import shlex
 import socket
 import subprocess
 import time
@@ -17,24 +20,49 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import paramiko
+import build_final as bf
 
-paramiko.Transport._disabled_algorithms = {}
 
-CONTROLLER = "http://192.168.0.1:9999"
-ROUTER = ("192.168.0.1", 22)
-USER, PASSWORD = "root", "9eeb78d4"
-SUB_URL = "https://gcore.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml"
-RAW_URL = "https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml"
+def load_local_env() -> None:
+    """读取本地 .env；文件已被 .gitignore 排除，绝不把密钥写回仓库。"""
+    env_path = Path(__file__).with_name(".env")
+    if not env_path.is_file():
+        return
+    try:
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1]
+        if key:
+            os.environ.setdefault(key, value)
+
+
+load_local_env()
+
+CONTROLLER = os.getenv("ROUTER_CONTROLLER", "http://192.168.0.1:9999")
+ROUTER = (
+    os.getenv("ROUTER_HOST", "192.168.0.1"),
+    int(os.getenv("ROUTER_SSH_PORT", "22")),
+)
+USER = os.getenv("ROUTER_SSH_USER", "root")
 REPO = "fine-df/Fine-clash"
 WORKFLOW = "update.yml"
 STATE = Path(__file__).with_name(".relay_state.json")
-PROBE_URL = "https://www.google.com/generate_204"
+RAW_URL = "https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml"
+SERVICE_CHECKS = bf.SERVICE_CHECKS
 COOLDOWN_SECONDS = 15 * 60
+ROUTER_SOURCE_CONFIG = "/data/ShellCrash/yamls/config.yaml"
 
 
 def http(url, data=None, token=None, timeout=15, method=None):
-    headers = {"User-Agent": "fine-clash-relay/1.0"}
+    headers = {"User-Agent": "fine-clash-relay/2.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps(data).encode() if data is not None else None
@@ -42,93 +70,132 @@ def http(url, data=None, token=None, timeout=15, method=None):
         headers["Content-Type"] = "application/json"
     verb = method or ("POST" if data is not None else "GET")
     req = urllib.request.Request(url, data=body, headers=headers, method=verb)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read().decode("utf-8", "replace")
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return response.read().decode("utf-8", "replace")
 
 
 def api(path, data=None, method=None):
-    text = http(CONTROLLER + path, data=data, method=method)
-    return json.loads(text) if text.strip() else {}
+    body = http(CONTROLLER + path, data=data, method=method)
+    return json.loads(body) if body.strip() else {}
 
 
-def proxy_delay(name, timeout_ms=3500):
-    enc = urllib.parse.quote(name, safe="")
-    url = urllib.parse.quote(PROBE_URL, safe="")
+def ssh(command, timeout=60, stdin=None):
+    password = os.getenv("ROUTER_SSH_PASSWORD", "")
+    if not password:
+        raise RuntimeError("ROUTER_SSH_PASSWORD is missing; set it in the local ignored .env file")
     try:
-        return api(f"/proxies/{enc}/delay?url={url}&timeout={timeout_ms}").get("delay", 0) or 0
+        import paramiko
+    except ImportError as exc:
+        raise RuntimeError("Paramiko is required; install requirements-relay.txt") from exc
+
+    paramiko.Transport._disabled_algorithms = {}
+    sock = socket.create_connection(ROUTER, timeout=30)
+    transport = paramiko.Transport(sock=sock)
+    transport._disabled_algorithms = {}
+    try:
+        transport.start_client()
+        transport.auth_password(USER, password)
+        channel = transport.open_session()
+        channel.exec_command(command)
+        channel.settimeout(timeout)
+        if stdin:
+            for offset in range(0, len(stdin), 4096):
+                channel.sendall(stdin[offset:offset + 4096])
+            channel.shutdown_write()
+        output = bytearray()
+        while True:
+            try:
+                chunk = channel.recv(65536)
+            except socket.timeout:
+                raise TimeoutError(f"router command timed out after {timeout}s")
+            if not chunk:
+                break
+            output.extend(chunk)
+        return output.decode("utf-8", "replace").strip()
+    finally:
+        try:
+            transport.close()
+        finally:
+            sock.close()
+
+
+def proxy_delay(name, target_url, timeout_ms=8000):
+    encoded_name = urllib.parse.quote(name, safe="")
+    encoded_url = urllib.parse.quote(target_url, safe="")
+    try:
+        result = api(
+            f"/proxies/{encoded_name}/delay?url={encoded_url}"
+            f"&timeout={timeout_ms}&expected=200-399"
+        )
+        return result.get("delay", 0) or 0
     except Exception:
         return 0
 
 
-def exit_code():
-    """经路由器混合口实测 Google；返回 HTTP 码字符串。"""
-    out = ssh("curl -s -o /dev/null -w '%{http_code}' --max-time 18 "
-              "-x http://127.0.0.1:7890 " + PROBE_URL, 30)
-    return out.strip()[-3:] if out else "000"
-
-
-def ssh(command, timeout=60, stdin=None):
-    s = socket.create_connection(ROUTER, timeout=30)
-    t = paramiko.Transport(sock=s); t._disabled_algorithms = {}
-    t.start_client(); t.auth_password(USER, PASSWORD)
-    ch = t.open_session(); ch.exec_command(command); ch.settimeout(timeout)
-    if stdin:
-        for i in range(0, len(stdin), 4096):
-            ch.sendall(stdin[i:i + 4096])
-        ch.shutdown_write()
-    buf = b""
-    try:
-        while True:
-            d = ch.recv(65536)
-            if not d: break
-            buf += d
-    except socket.timeout:
-        pass
-    ch.close(); t.close()
-    return buf.decode("utf-8", "replace").strip()
+def probe_node(name):
+    """节点必须逐项通过全部服务；平均延迟只用于通过后的排序。"""
+    delays = {}
+    for service, target_url in SERVICE_CHECKS.items():
+        delay = proxy_delay(name, target_url)
+        if not isinstance(delay, (int, float)) or delay <= 0:
+            return None
+        delays[service] = delay
+    score = sum(delays.values()) / len(delays)
+    return {"name": name, "score": score, "delays": delays}
 
 
 def live_node(limit=96):
-    px = api("/proxies")["proxies"]
-    auto = px.get("AUTO", {})
-    names = [auto.get("now")] + [n for n in auto.get("all", []) if n != auto.get("now")]
-    names = [n for n in names if n and n not in ("DIRECT", "REJECT")][:limit]
+    proxies = api("/proxies").get("proxies", {})
+    auto = proxies.get("AUTO", {})
+    names = [auto.get("now")] + [
+        name for name in auto.get("all", []) if name != auto.get("now")
+    ]
+    names = [name for name in names if name and name not in ("DIRECT", "REJECT")][:limit]
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
-        delays = list(pool.map(proxy_delay, names))
-    pairs = sorted((d, n) for d, n in zip(delays, names) if d > 0)
-    return pairs[0][1] if pairs else None, len(pairs)
+        results = list(pool.map(probe_node, names))
+    qualified = [item for item in results if item is not None]
+    qualified.sort(key=lambda item: item["score"])
+    return (qualified[0]["name"] if qualified else None, len(qualified))
 
 
-def git_token():
-    p = subprocess.run(["git", "credential", "fill"],
-                       input="protocol=https\nhost=github.com\n\n",
-                       capture_output=True, text=True)
-    for line in p.stdout.splitlines():
-        if line.startswith("password="):
-            return line.split("=", 1)[1].strip()
-    return ""
+def select_node(name):
+    """Fine 是 select 组；AUTO 是 url-test 组，不向 AUTO 发送手动选择请求。"""
+    api("/proxies/Fine", {"name": name}, method="PUT")
 
 
-def remote_version(url):
-    text = http(url, timeout=25)
-    marker = "fine-clash-version:"
-    pos = text.find(marker)
-    return text[pos + len(marker): pos + len(marker) + 14] if pos >= 0 else ""
+def service_statuses():
+    """经路由器当前实际出口逐项验证五项服务的 HTTP 状态。"""
+    commands = []
+    for service, target_url in SERVICE_CHECKS.items():
+        label = service.replace("'", "")
+        commands.append(
+            f"printf '{label}='; "
+            "curl -sS -L -o /dev/null -w '%{http_code}\\n' --max-time 20 "
+            "-x http://127.0.0.1:7890 "
+            + shlex.quote(target_url)
+            + " || true"
+        )
+    output = ssh(" ; ".join(commands), timeout=150)
+    statuses = {}
+    for line in output.splitlines():
+        if "=" not in line:
+            continue
+        service, status = line.split("=", 1)
+        if service in SERVICE_CHECKS:
+            statuses[service] = status.strip()[-3:]
+    return statuses
 
 
-def reload_config():
-    """经 ShellCrash 官方入口 task.sh 104 落地新订阅并重建完整运行配置。
-
-    红线：绝不写运行配置路径、绝不 PUT /configs。裸订阅缺 redir-port/
-    tproxy-port/fake-ip DNS，直接热载会打断透明代理导致终端断网。
-    task.sh 104 -> get_core_config -> clash_config_check -> clash_modify -> start，
-    是唯一被验证可靠的重建路径。CDN 可能滞后，故先把版本降级让 104 放行。
-    """
-    ssh("sed -i 's/fine-clash-version:[0-9]*/fine-clash-version:20260101000000/' "
-        "/data/ShellCrash/yamls/config.yaml")
-    out = ssh("/bin/ash /data/ShellCrash/task.sh 104", 180)
-    version = remote_version(RAW_URL)
-    return version, out
+def required_services_pass(statuses):
+    if set(statuses) != set(SERVICE_CHECKS):
+        return False
+    for status in statuses.values():
+        if not re.fullmatch(r"[0-9]{3}", str(status)):
+            return False
+        code = int(status)
+        if not 200 <= code < 400:
+            return False
+    return True
 
 
 def read_state():
@@ -139,22 +206,85 @@ def read_state():
 
 
 def write_state(state):
-    STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp = STATE.with_suffix(".tmp")
+    temp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(STATE)
+
+
+def git_token():
+    result = subprocess.run(
+        ["git", "credential", "fill"],
+        input="protocol=https\nhost=github.com\n\n",
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode:
+        return ""
+    for line in result.stdout.splitlines():
+        if line.startswith("password="):
+            return line.split("=", 1)[1].strip()
+    return ""
+
+
+def remote_version(url):
+    body = http(url, timeout=25)
+    marker = "fine-clash-version:"
+    pos = body.find(marker)
+    version = body[pos + len(marker):pos + len(marker) + 14] if pos >= 0 else ""
+    return version if re.fullmatch(r"[0-9]{14}", version) else ""
+
+
+def local_router_version():
+    command = (
+        "sed -n '1s/.*fine-clash-version:\\([0-9][0-9]*\\).*/\\1/p' "
+        + shlex.quote(ROUTER_SOURCE_CONFIG)
+    )
+    return ssh(command, timeout=20).strip()
+
+
+def reload_config(expected_version=None):
+    """通过 ShellCrash task.sh 104 更新订阅，再比对路由器落地版本。"""
+    expected = expected_version or remote_version(RAW_URL)
+    if not expected:
+        raise RuntimeError("published subscription has no valid 14-digit version")
+    target = shlex.quote(ROUTER_SOURCE_CONFIG)
+    ssh(
+        "sed -i 's/fine-clash-version:[0-9]*/fine-clash-version:20260101000000/' "
+        + target
+    )
+    output = ssh("/bin/ash /data/ShellCrash/task.sh 104", timeout=180)
+    installed = local_router_version()
+    if installed != expected:
+        raise RuntimeError(
+            f"router subscription version mismatch: installed={installed or 'missing'} "
+            f"expected={expected}"
+        )
+    return expected, output
 
 
 def trigger_rebuild():
     state = read_state()
     now = time.time()
-    if now - state.get("last_dispatch", 0) < COOLDOWN_SECONDS:
+    if now - float(state.get("last_dispatch", 0) or 0) < COOLDOWN_SECONDS:
         return False, "cooldown"
     token = git_token()
     if not token:
         return False, "no-credential"
     baseline = remote_version(RAW_URL)
-    http(f"https://api.github.com/repos/{REPO}/actions/workflows/{WORKFLOW}/dispatches",
-         data={"ref": "main", "inputs": {"force_discover": "true",
-                                         "reason": "router-no-node"}},
-         token=token, timeout=25)
+    url = f"https://api.github.com/repos/{REPO}/actions/workflows/{WORKFLOW}/dispatches"
+    try:
+        http(
+            url,
+            data={"ref": "main", "inputs": {
+                "force_discover": "true",
+                "reason": "router-no-qualified-node",
+            }},
+            token=token,
+            timeout=25,
+        )
+    except Exception as exc:
+        return False, f"dispatch-failed:{type(exc).__name__}"
     state["last_dispatch"] = now
     state["baseline"] = baseline
     write_state(state)
@@ -162,21 +292,34 @@ def trigger_rebuild():
 
 
 def wait_for_ci(deadline=480):
-    """等本次 workflow_dispatch run 结束（成功/失败都返回，仍继续 reload）。"""
+    """只接受本次 dispatch 的成功运行；失败或取消不得继续刷新订阅。"""
     token = git_token()
+    if not token:
+        return False
     from datetime import datetime, timezone
-    start = datetime.fromtimestamp(read_state().get("last_dispatch", 0), timezone.utc)
+    start = datetime.fromtimestamp(
+        float(read_state().get("last_dispatch", 0) or 0), timezone.utc
+    )
     end = time.time() + deadline
-    url = f"https://api.github.com/repos/{REPO}/actions/runs?event=workflow_dispatch&per_page=5"
+    url = f"https://api.github.com/repos/{REPO}/actions/runs?event=workflow_dispatch&per_page=10"
     while time.time() < end:
         try:
             runs = json.loads(http(url, token=token, timeout=20))["workflow_runs"]
-            for r in runs:
-                created = datetime.fromisoformat(r["created_at"].replace("Z", "+00:00"))
-                if created >= start:
-                    if r["status"] == "completed":
-                        return True
-                    break
+            candidates = sorted(
+                (
+                    run for run in runs
+                    if run.get("head_branch") == "main"
+                    and datetime.fromisoformat(
+                        run["created_at"].replace("Z", "+00:00")
+                    ) >= start
+                ),
+                key=lambda run: run["created_at"],
+                reverse=True,
+            )
+            if candidates:
+                run = candidates[0]
+                if run.get("status") == "completed":
+                    return run.get("conclusion") == "success"
         except Exception:
             pass
         time.sleep(15)
@@ -184,59 +327,69 @@ def wait_for_ci(deadline=480):
 
 
 def verify_tunnel():
-    """透明代理必须同时监听 7890/7892 且国内直连可用，否则视为断网。"""
-    out = ssh("netstat -lnt 2>/dev/null | grep -E ':7890 |:7892 ' | wc -l")
-    return out.strip() == "2"
+    """透明代理必须同时监听 7890/7892。"""
+    output = ssh("netstat -lnt 2>/dev/null | grep -E ':7890 |:7892 ' | wc -l")
+    return output.strip() == "2"
 
 
 def run(force=False):
-    # 透明代理完整性优先：缺 redir-port 说明运行配置被裸订阅污染，立即官方重建。
     if not verify_tunnel():
-        print("tunnel broken (redir-port missing); rebuilding via ShellCrash")
-        version, out = reload_config()
+        print("tunnel broken; rebuilding through ShellCrash task.sh 104")
+        reload_config()
         time.sleep(5)
         if not verify_tunnel():
             print("FATAL: tunnel still broken after rebuild")
             return 1
-    code = exit_code()
-    if code == "204" and not force:
-        print("healthy: google=204")
+
+    statuses = service_statuses()
+    if required_services_pass(statuses) and not force:
+        print(f"healthy: all required services passed: {statuses}")
         return 0
-    print(f"dead: google={code}; probing pool")
-    node, alive = live_node()
+
+    print(f"current route failed one or more required services: {statuses}; probing pool")
+    node, qualified = live_node()
     if node:
-        api("/proxies/AUTO", {"name": node}, method="PUT")
+        select_node(node)
         time.sleep(3)
-        code = exit_code()
-        print(f"selected {node} (live={alive}); google={code}")
-        if code == "204":
+        statuses = service_statuses()
+        print(f"selected qualified node={node}; qualified_pool={qualified}; services={statuses}")
+        if required_services_pass(statuses):
             return 0
-    triggered, reason = trigger_rebuild()
+
+    triggered, baseline = trigger_rebuild()
     if not triggered:
-        print(f"remote rebuild skipped: {reason}")
+        print(f"remote rebuild skipped: {baseline}")
         return 1
-    print(f"remote rebuild triggered; waiting for CI")
-    # CI 构建可能产出与上一轮相同的内容(版本不变)，故不依赖版本增长；
-    # 轮询该次 dispatch 的 run 结束即可，超时则放弃本轮(下一周期重试)。
+    print("remote source-pool rebuild triggered; waiting for successful CI")
     if not wait_for_ci():
-        print("CI did not finish in time")
+        print("remote CI failed, was cancelled, or timed out; router config left unchanged")
         return 1
-    version, out = reload_config()
+
+    published = remote_version(RAW_URL)
+    if not published or (baseline and published <= baseline):
+        print(f"CI completed but no newer subscription was published; baseline={baseline}")
+        return 1
+
+    reload_config(published)
     time.sleep(5)
     if not verify_tunnel():
-        print("FATAL: redir-port missing after reload; tunnel broken")
+        print("FATAL: tunnel still broken after subscription reload")
         return 1
-    node, alive = live_node()
+
+    node, qualified = live_node()
     if node:
-        api("/proxies/AUTO", {"name": node}, method="PUT")
+        select_node(node)
         time.sleep(3)
-    code = exit_code()
-    print(f"reloaded version={version}; node={node}; google={code}")
-    return 0 if code == "204" else 1
+    statuses = service_statuses()
+    print(
+        f"reloaded version={published}; qualified_pool={qualified}; "
+        f"selected={node}; services={statuses}"
+    )
+    return 0 if required_services_pass(statuses) else 1
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--force", action="store_true", help="ignore a healthy exit and rebuild")
-    args = ap.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--force", action="store_true", help="run quality checks even when current route passes")
+    args = parser.parse_args()
     raise SystemExit(run(args.force))

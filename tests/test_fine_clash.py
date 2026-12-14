@@ -13,6 +13,8 @@ import pytest
 import yaml
 
 import build_final as bf
+import china_health as ch
+import relay_watch as rw
 
 FINE_SYNC = Path(__file__).resolve().parent.parent / "_fine_sync.sh"
 
@@ -694,3 +696,42 @@ def test_force_discover_runs_on_healthy_pool(monkeypatch, tmp_path):
     flat = bf.collect_flat(force_discover=True)
     assert any(n["server"] == "d1-0.example" for n in flat)
     assert bf._LAST_DISCOVERED == [extra]
+
+
+# ---- 五项服务质量硬门槛 ----
+
+def test_service_checks_default_to_all_five_required_services():
+    assert set(bf.SERVICE_CHECKS) == {"Gemini", "Google Play", "YouTube", "X", "GitHub"}
+    assert bf.HEALTH_URL == bf.SERVICE_CHECKS["YouTube"]
+
+
+def test_china_health_measure_requires_all_five_services(monkeypatch):
+    nodes = [_node("GOOD", "good.example"), _node("BAD", "bad.example")]
+
+    def fake_get(controller, path, timeout=20):
+        from urllib.parse import parse_qs, unquote, urlsplit
+        name = unquote(urlsplit(path).path.split("/proxies/", 1)[1].split("/delay", 1)[0])
+        target = parse_qs(urlsplit(path).query)["url"][0]
+        if name == "BAD" and target == bf.SERVICE_CHECKS["X"]:
+            return {"delay": 0}
+        return {"delay": 120}
+
+    monkeypatch.setattr(ch, "_get", fake_get)
+    assert ch.measure("http://router.invalid", nodes) == [nodes[0]]
+
+
+def test_relay_watch_current_route_requires_all_five_services():
+    passed = {name: "204" for name in rw.SERVICE_CHECKS}
+    assert rw.required_services_pass(passed)
+    blocked = dict(passed, **{"X": "403"})
+    assert not rw.required_services_pass(blocked)
+    assert not rw.required_services_pass({k: v for k, v in passed.items() if k != "GitHub"})
+
+
+def test_relay_watch_candidate_requires_all_five_services(monkeypatch):
+    targets = list(rw.SERVICE_CHECKS.values())
+    monkeypatch.setattr(
+        rw, "proxy_delay",
+        lambda name, target, timeout_ms=8000: 150 if target != targets[2] else 0,
+    )
+    assert rw.probe_node("partially-working-node") is None

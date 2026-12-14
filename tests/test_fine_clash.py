@@ -1,7 +1,6 @@
 """Fine-Clash 订阅管线测试。
 
-覆盖生成器（build_final.py）、中国侧写入器（china_health.py）与
-路由器同步脚本（_fine_sync.sh）的全部行为契约。
+覆盖生成器（build_final.py）与路由器同步脚本（_fine_sync.sh）的行为契约。
 """
 import hashlib
 import json
@@ -694,3 +693,11 @@ def test_force_discover_runs_on_healthy_pool(monkeypatch, tmp_path):
     flat = bf.collect_flat(force_discover=True)
     assert any(n["server"] == "d1-0.example" for n in flat)
     assert bf._LAST_DISCOVERED == [extra]
+
+
+# ---- 五项服务质量硬门槛 ----
+
+def test_service_checks_default_to_all_five_required_services():
+    assert set(bf.SERVICE_CHECKS) == {"Gemini", "Google Play", "YouTube", "X", "GitHub"}
+    assert bf.HEALTH_URL == bf.SERVICE_CHECKS["YouTube"]
+    assert bf.SERVICE_CHECKS["GitHub"] == "https://github.com/git/git"

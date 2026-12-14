@@ -1,15 +1,9 @@
 # -*- coding: utf-8 -*-
-"""中国侧健康快照写入器：经路由器 mihomo API 实测全池节点。
+"""中国侧健康快照写入器：经路由器 mihomo API 对全池节点执行五项服务检测。
 
-这是 source_health.json 唯一的生产写入者，必须在中国侧能访问路由器
-external controller 的机器上运行。CI（美区 runner）只读结果、禁止调用。
-
-节点归因按源前缀匹配 SOURCES；无法归因的节点（如临时补源）不计入
-sources 计数，只会让下轮构建倾向多补源，不会产生错误数据。
-
-用法:
-    python china_health.py [--controller http://192.168.0.1:9999]
-                           [--profile live_clash.yaml] [--out source_health.json]
+source_health.json 的唯一生产写入者。一个节点必须对 SERVICE_CHECKS 中
+的每一项都返回有效延迟，才计为活节点；单项成功不足以标记来源健康。
+这是可选的一次性诊断工具，不属于无人值守核心链路，也不需要常驻运行。
 """
 from __future__ import annotations
 
@@ -25,7 +19,7 @@ import yaml
 import build_final as bf
 
 DEFAULT_CONTROLLER = "http://192.168.0.1:9999"
-PROBE_URL = "https://www.google.com/generate_204"
+SERVICE_CHECKS = bf.SERVICE_CHECKS
 
 
 def _get(controller: str, path: str, timeout: int = 20):
@@ -34,21 +28,42 @@ def _get(controller: str, path: str, timeout: int = 20):
 
 
 def measure(controller: str, nodes: list[dict]) -> list[dict]:
-    """返回路由器（中国侧）实测能打开 Google 的节点子集。"""
-    url = urllib.parse.quote(PROBE_URL, safe="")
+    """返回路由器实测通过全部五项服务的节点子集。"""
+    tasks = [
+        (str(node["name"]), service, target)
+        for node in nodes
+        for service, target in SERVICE_CHECKS.items()
+    ]
 
-    def probe(name: str):
-        enc = urllib.parse.quote(name, safe="")
+    def probe(task):
+        name, service, target = task
+        encoded_name = urllib.parse.quote(name, safe="")
+        query = urllib.parse.urlencode({
+            "url": target, "timeout": 8000, "expected": "200-399",
+        })
         try:
-            result = _get(controller, f"/proxies/{enc}/delay?url={url}&timeout=3500", timeout=8)
-            return result.get("delay", 0) or 0
+            result = _get(
+                controller,
+                f"/proxies/{encoded_name}/delay?{query}",
+                timeout=12,
+            )
+            return name, service, result.get("delay", 0) or 0
         except Exception:
-            return 0
+            return name, service, 0
 
-    names = [str(n["name"]) for n in nodes]
+    observed: dict[str, dict[str, int]] = {}
     with concurrent.futures.ThreadPoolExecutor(max_workers=24) as pool:
-        delays = list(pool.map(probe, names))
-    return [n for n, delay in zip(nodes, delays) if delay > 0]
+        for name, service, delay in pool.map(probe, tasks):
+            observed.setdefault(name, {})[service] = delay
+
+    required = set(SERVICE_CHECKS)
+    live_names = {
+        name for name, results in observed.items()
+        if set(results) == required
+        and all(isinstance(results[s], (int, float)) and results[s] > 0
+                for s in required)
+    }
+    return [node for node in nodes if str(node["name"]) in live_names]
 
 
 def main() -> None:
@@ -72,11 +87,12 @@ def main() -> None:
 
     live = measure(args.controller, nodes)
     bf.SOURCE_HEALTH_FILE = Path(args.out)
+    service_names = ", ".join(SERVICE_CHECKS)
     snapshot = bf.write_health_snapshot(
         live, active_urls,
-        "China-side router mihomo full-pool test (google generate_204)",
+        f"Router mihomo one-shot test (all required services: {service_names})",
     )
-    print(f"live {len(live)}/{len(nodes)}; wrote {args.out}; "
+    print(f"live {len(live)}/{len(nodes)} passed all {len(SERVICE_CHECKS)} services; "
           f"sources={snapshot['sources']}; hashes={len(snapshot['live_node_hashes'])}")
 
 

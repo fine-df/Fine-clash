@@ -700,12 +700,23 @@ def collect_flat(force_discover=False):
     for src in all_sources():
         ingest(src)
 
-    if force_discover or good_sources < MIN_GOOD_SOURCES:
+    # 规则：没节点才换源。快照里有中国侧实测活节点就是"有节点"，
+    # 绝不触发慢速全网补源（那会卡死构建、让订阅几个小时不更新）。
+    has_live = bool(priority_hashes)
+    if force_discover or (not has_live and good_sources < MIN_GOOD_SOURCES):
         need = max(MIN_GOOD_SOURCES - good_sources, 2 if force_discover else 0)
-        print(f"collect_flat: only {good_sources} good sources; discovering {need}")
+        print(f"collect_flat: no live nodes; discovering {need}")
         _LAST_DISCOVERED = discover_sources(need, active_urls)
         for src in _LAST_DISCOVERED:
             ingest(src)
+
+    if not (priority_by_source or per_source):
+        # 所有源都实测为 0 或拉取失败：真正没节点，换源重试一次。
+        _LAST_DISCOVERED = discover_sources(MIN_GOOD_SOURCES, set())
+        for src in _LAST_DISCOVERED:
+            ingest(src)
+    if not (priority_by_source or per_source):
+        raise RuntimeError("no usable source even after discovery")
 
     return _interleave(priority_by_source) + _interleave(per_source)
 
@@ -957,10 +968,15 @@ def main():
         print("FATAL: no usable free nodes aggregated from any source; "
               "refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
-    flat = probe_service_healthy_nodes(flat)
+    # 只用 mihomo -t 隔离不可解析的坏节点，防止整批解析崩溃。
+    # 不再按瞬时探测 fail-closed 砍节点——那会把订阅塌缩成 1~2 个节点，
+    # 且 CI 在美区测不出中国侧可用性。活节点排序由中国侧 source_health 决定。
+    mihomo_bin = os.environ.get("MIHOMO_BIN") or shutil.which("mihomo")
+    if mihomo_bin:
+        with tempfile.TemporaryDirectory(prefix="fine-clash-prune-") as wd:
+            flat = prune_unparseable_nodes(flat, mihomo_bin, wd)
     if not flat:
-        print("FATAL: no node passed the service admission gate; "
-              "refusing to overwrite live_clash.yaml.")
+        print("FATAL: no parseable nodes; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,

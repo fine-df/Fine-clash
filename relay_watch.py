@@ -7,6 +7,7 @@ task.sh 104；GitHub token 从本机 git 凭据管理器读取，不落盘、不
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures
 import json
 import os
@@ -33,15 +34,15 @@ PROBE_URL = "https://www.google.com/generate_204"
 COOLDOWN_SECONDS = 15 * 60
 
 
-def http(url, data=None, token=None, timeout=15):
+def http(url, data=None, token=None, timeout=15, method=None):
     headers = {"User-Agent": "fine-clash-relay/1.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps(data).encode() if data is not None else None
     if body:
         headers["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=body, headers=headers,
-                                 method="POST" if body or data is not None else "GET")
+    verb = method or ("POST" if data is not None else "GET")
+    req = urllib.request.Request(url, data=body, headers=headers, method=verb)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
 
@@ -111,6 +112,21 @@ def remote_version(url):
     return text[pos + len(marker): pos + len(marker) + 14] if pos >= 0 else ""
 
 
+def push_profile():
+    """把刚发布的配置直接推到路由器并热重载，绕开 gcore 缓存滞后。"""
+    data = http(RAW_URL, timeout=30).encode("utf-8")
+    encoded = base64.b64encode(data).decode()
+    target = "/data/ShellCrash/yamls/config.yaml"
+    ssh(f"rm -f {target}.new")
+    for i in range(0, len(encoded), 16000):
+        ssh(f"printf '%s' '{encoded[i:i + 16000]}' >> {target}.new")
+    ssh(f"base64 -d {target}.new > {target} && rm -f {target}.new "
+        f"&& test -s {target}")
+    http(CONTROLLER + "/configs?force=true", {"path": target},
+         timeout=30, method="PUT")
+    return len(data)
+
+
 def read_state():
     try:
         return json.loads(STATE.read_text(encoding="utf-8"))
@@ -144,7 +160,7 @@ def trigger_rebuild():
 def wait_for_publish(baseline, deadline=600):
     end = time.time() + deadline
     while time.time() < end:
-        v = remote_version(SUB_URL)
+        v = remote_version(RAW_URL)
         if v and v > baseline:
             return v
         time.sleep(15)
@@ -174,14 +190,14 @@ def run(force=False):
     if not version:
         print("remote rebuild did not publish in time")
         return 1
-    ssh("/bin/ash /data/ShellCrash/task/task.sh 104", 180)
+    size = push_profile()
     time.sleep(5)
     node, alive = live_node()
     if node:
         api("/proxies/AUTO", {"name": node})
         time.sleep(3)
     code = exit_code()
-    print(f"reloaded version={version}; node={node}; google={code}")
+    print(f"pushed version={version} bytes={size}; node={node}; google={code}")
     return 0 if code == "204" else 1
 
 

@@ -170,7 +170,6 @@ jobs:
           set -euo pipefail
           stable_url='https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
           exact_url="https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@${RELEASE_TAG}/live_clash.yaml"
-          router_url='https://gcore.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
           raw_url='https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml'
           purge_url='https://purge.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
           echo "Expected version: ${EXPECTED_VERSION} (tag ${RELEASE_TAG})"
@@ -179,9 +178,8 @@ jobs:
             raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
             stable_version="$(curl -fsSL --max-time 25 "$stable_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
             exact_version="$(curl -fsSL --max-time 25 "$exact_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
-            router_version="$(curl -fsSL --max-time 25 "$router_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
-            echo "attempt=$attempt raw=$raw_version stable=$stable_version exact=$exact_version router=$router_version expected=${EXPECTED_VERSION}"
-            if [ "$raw_version" = "$EXPECTED_VERSION" ] && [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ] && [ "$router_version" = "$EXPECTED_VERSION" ]; then
+            echo "attempt=$attempt raw=$raw_version stable=$stable_version exact=$exact_version expected=${EXPECTED_VERSION}"
+            if [ "$raw_version" = "$EXPECTED_VERSION" ] && [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ]; then
               echo "Stable URL and exact SemVer release both serve the expected version."
               exit 0
             fi

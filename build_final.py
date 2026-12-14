@@ -110,7 +110,7 @@ SERVICE_CHECKS = {
     "Google Play": "https://play.google.com/",
     "YouTube": "https://www.youtube.com/generate_204",
     "X": "https://x.com/",
-    "GitHub": "https://github.com/",
+    "GitHub": "https://github.com/git/git",
 }
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}

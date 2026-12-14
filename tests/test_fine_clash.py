@@ -703,6 +703,7 @@ def test_force_discover_runs_on_healthy_pool(monkeypatch, tmp_path):
 def test_service_checks_default_to_all_five_required_services():
     assert set(bf.SERVICE_CHECKS) == {"Gemini", "Google Play", "YouTube", "X", "GitHub"}
     assert bf.HEALTH_URL == bf.SERVICE_CHECKS["YouTube"]
+    assert bf.SERVICE_CHECKS["GitHub"] == "https://github.com/git/git"
 
 
 def test_china_health_measure_requires_all_five_services(monkeypatch):

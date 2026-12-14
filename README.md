@@ -54,7 +54,7 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 | Google Play | `https://play.google.com/` | HTTP 200–399 |
 | YouTube | `https://www.youtube.com/generate_204` | HTTP 200–399 |
 | X | `https://x.com/` | HTTP 200–399 |
-| GitHub | `https://github.com/` | HTTP 200–399 |
+| GitHub 仓库 | `https://github.com/git/git` | HTTP 200–399 |
 
 发布前 CI 使用 Mihomo 对每个候选节点逐项探测；节点必须五项全通过。结果缺失、探测器异常或只通过部分服务，一律不准入。无节点通过时本轮构建失败，保留上一份订阅，不以低质量节点凑数。
 

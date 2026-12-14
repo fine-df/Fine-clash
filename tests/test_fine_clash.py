@@ -648,3 +648,43 @@ def test_sync_vercmp_handles_14_digit_without_overflow():
     assert v("", "20261020120000") == 1                # 无远端保留本地
     assert v("20261020120000", "") == 0                # 无本地采用远端
     assert v("20991231235959", "19990101000000") == 0  # 超 32 位仍正确
+
+
+# ---- 持久源池与主动补源 ----
+
+def test_discovered_sources_persist_deduped(monkeypatch, tmp_path):
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", tmp_path / "discovered_sources.json")
+    first = {"id": "d1", "url": "https://example.invalid/d1.yaml", "prefix": "DS0-", "take": 10}
+    second = {"id": "d2", "url": "https://example.invalid/d2.yaml", "prefix": "DS1-", "take": 10}
+    bf.save_discovered_sources([first])
+    bf.save_discovered_sources([first, {"id": "bad", "url": "not-a-url", "prefix": "X-"}, second])
+    loaded = bf.load_discovered_sources()
+    assert [s["url"] for s in loaded] == [first["url"], second["url"]]
+    assert all(isinstance(s["take"], int) and s["take"] > 0 for s in loaded)
+
+
+def test_force_discover_runs_on_healthy_pool(monkeypatch, tmp_path):
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", tmp_path / "discovered_sources.json")
+    srcs = [{"id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
+             "prefix": f"S{i}-", "take": 10} for i in range(3)]
+    monkeypatch.setattr(bf, "SOURCES", srcs)
+    health = tmp_path / "source_health.json"
+    health.write_text(json.dumps({
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "measurement": "test fixture",
+        "sources": {s["url"]: bf.MIN_SOURCE_NODES for s in srcs},
+    }), encoding="utf-8")
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    extra = {"id": "d1", "url": "https://example.invalid/d1.yaml",
+             "prefix": "DS0-", "take": 10}
+    monkeypatch.setattr(bf, "discover_sources", lambda need, urls: [extra])
+    nodes_by_url = {
+        s["url"]: {"proxies": [_node(f"{s['id']}-{i}", f"{s['id']}-{i}.example")
+                               for i in range(bf.MIN_SOURCE_NODES)]}
+        for s in srcs
+    }
+    nodes_by_url[extra["url"]] = {"proxies": [_node("d1-0", "d1-0.example")]}
+    monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: nodes_by_url.get(url, {"proxies": []}))
+    flat = bf.collect_flat(force_discover=True)
+    assert any(n["server"] == "d1-0.example" for n in flat)
+    assert bf._LAST_DISCOVERED == [extra]

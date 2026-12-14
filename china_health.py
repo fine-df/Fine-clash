@@ -64,7 +64,7 @@ def main() -> None:
 
     active_urls = set()
     for node in nodes:
-        for src in bf.SOURCES:
+        for src in bf.all_sources():
             if node["name"].startswith(src["prefix"]):
                 bf.NODE_SOURCE[node["name"]] = src["url"]
                 active_urls.add(src["url"])

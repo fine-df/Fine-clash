@@ -17,6 +17,7 @@
 """
 from __future__ import annotations
 
+import argparse
 import hashlib
 import ipaddress
 import json
@@ -49,9 +50,55 @@ SOURCES = [
     {"id": "free-vpn-lz", "url": "https://raw.githubusercontent.com/lorenzazy7kenyon/free-vpn-subscriptions/main/output/clash.yaml", "prefix": "LZ-", "take": 400},
     {"id": "vpn-crawler", "url": "https://raw.githubusercontent.com/Berlinye555/vpn-node-crawler/main/output/clash.yaml", "prefix": "BN-", "take": 300},
 ]
+_LAST_DISCOVERED = []
+
+
+def load_discovered_sources():
+    """读取持久源池；坏条目/重复 URL 直接丢弃。"""
+    try:
+        data = json.loads(DISCOVERED_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return []
+    if not isinstance(data, list):
+        return []
+    result, seen = [], set()
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        url, prefix = item.get("url"), item.get("prefix")
+        if not isinstance(url, str) or not url.startswith(("https://", "http://")) or url in seen:
+            continue
+        if not isinstance(prefix, str) or not prefix:
+            continue
+        take = item.get("take")
+        if not isinstance(take, int) or take <= 0:
+            take = 300
+        seen.add(url)
+        result.append({"id": str(item.get("id") or hashlib.md5(url.encode()).hexdigest()[:12]),
+                       "url": url, "prefix": prefix, "take": take})
+    return result[:MAX_DISCOVERED_SOURCES]
+
+
+def save_discovered_sources(found):
+    """新发现源并入持久池，按 URL 去重；一次写入。"""
+    if not found:
+        return
+    by_url = {s["url"]: s for s in load_discovered_sources()}
+    for src in found:
+        by_url.setdefault(src["url"], src)
+    items = list(by_url.values())[:MAX_DISCOVERED_SOURCES]
+    atomic_write_text(DISCOVERED_FILE, json.dumps(items, ensure_ascii=False, indent=2) + "\n")
+
+
+def all_sources():
+    return list(SOURCES) + load_discovered_sources()
+
+
 MIN_GOOD_SOURCES = 3        # 健康源不足此数则触发补源搜索
 MIN_SOURCE_NODES = 5       # 源至少要产出这么多可解析节点
 SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
+DISCOVERED_FILE = Path(__file__).with_name("discovered_sources.json")
+MAX_DISCOVERED_SOURCES = 12
 SOURCE_HEALTH_MAX_AGE_HOURS = 36
 SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
 MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
@@ -439,6 +486,7 @@ def _search_provider(provider, q, since, token):
 def discover_sources(need, existing_urls):
     """搜索最多 need 个通过解析门槛的公共免费源；此处不连接任何节点。"""
     found = []
+    prefix_start = len(load_discovered_sources())
     token = os.environ.get("GITHUB_TOKEN", "")
     since = (datetime.now(timezone.utc) - timedelta(days=21)).date().isoformat()
     seen_repos = set()
@@ -468,7 +516,7 @@ def discover_sources(need, existing_urls):
                     candidate = {
                         "id": f"discovered-{provider['id']}-{full}",
                         "url": raw_url,
-                        "prefix": f"{DISCOVERY_PREFIX}{len(found)}-",
+                        "prefix": f"{DISCOVERY_PREFIX}{prefix_start + len(found)}-",
                         "take": 300,
                     }
                     if len(parse_source(candidate, set(), quiet=True)) >= MIN_SOURCE_NODES:
@@ -611,9 +659,11 @@ def _interleave(groups):
     return result
 
 
-def collect_flat():
+def collect_flat(force_discover=False):
     """聚合全部源的平面节点列表：实测活节点层在前（跨源交织），
-    其余层均匀抽样在后；健康源不足时自动补源。"""
+    其余层均匀抽样在后；健康源不足或收到补源请求时自动补源。"""
+    global _LAST_DISCOVERED
+    _LAST_DISCOVERED = []
     seen = set()
     per_source, priority_by_source = [], []
     good_sources = 0
@@ -647,13 +697,14 @@ def collect_flat():
         print(f"collect_flat: {src['id']} -> added {len(nodes)} "
               f"(live {len(source_priority)}, prefix {src['prefix']})")
 
-    for src in SOURCES:
+    for src in all_sources():
         ingest(src)
 
-    if good_sources < MIN_GOOD_SOURCES:
-        need = MIN_GOOD_SOURCES - good_sources
+    if force_discover or good_sources < MIN_GOOD_SOURCES:
+        need = max(MIN_GOOD_SOURCES - good_sources, 2 if force_discover else 0)
         print(f"collect_flat: only {good_sources} good sources; discovering {need}")
-        for src in discover_sources(need, active_urls):
+        _LAST_DISCOVERED = discover_sources(need, active_urls)
+        for src in _LAST_DISCOVERED:
             ingest(src)
 
     return _interleave(priority_by_source) + _interleave(per_source)
@@ -897,7 +948,11 @@ def probe_service_healthy_nodes(nodes):
 
 
 def main():
-    flat = collect_flat()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--force-discover", action="store_true",
+                        help="trigger source discovery even when the pool looks healthy")
+    args = parser.parse_args()
+    flat = collect_flat(force_discover=args.force_discover)
     if not flat:
         print("FATAL: no usable free nodes aggregated from any source; "
               "refusing to overwrite live_clash.yaml.")
@@ -922,6 +977,7 @@ def main():
               f"Fine=free-live-pool | CN->DIRECT | MATCH->Fine | "
               f"schedule-refresh:true | client-urltest:true\n")
     atomic_write_text(OUT, header + dumped)
+    save_discovered_sources(_LAST_DISCOVERED)
     print(f"written {OUT}: flat={len(config['proxies'])} nodes; "
           f"rules={len(config['rules'])}")
 

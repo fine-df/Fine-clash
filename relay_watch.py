@@ -47,8 +47,9 @@ def http(url, data=None, token=None, timeout=15, method=None):
         return r.read().decode("utf-8", "replace")
 
 
-def api(path, data=None):
-    return json.loads(http(CONTROLLER + path, data=data))
+def api(path, data=None, method=None):
+    text = http(CONTROLLER + path, data=data, method=method)
+    return json.loads(text) if text.strip() else {}
 
 
 def proxy_delay(name, timeout_ms=3500):
@@ -67,11 +68,15 @@ def exit_code():
     return out.strip()[-3:] if out else "000"
 
 
-def ssh(command, timeout=60):
+def ssh(command, timeout=60, stdin=None):
     s = socket.create_connection(ROUTER, timeout=30)
     t = paramiko.Transport(sock=s); t._disabled_algorithms = {}
     t.start_client(); t.auth_password(USER, PASSWORD)
     ch = t.open_session(); ch.exec_command(command); ch.settimeout(timeout)
+    if stdin:
+        for i in range(0, len(stdin), 4096):
+            ch.sendall(stdin[i:i + 4096])
+        ch.shutdown_write()
     buf = b""
     try:
         while True:
@@ -117,11 +122,8 @@ def push_profile():
     data = http(RAW_URL, timeout=30).encode("utf-8")
     encoded = base64.b64encode(data).decode()
     target = "/data/ShellCrash/yamls/config.yaml"
-    ssh(f"rm -f {target}.new")
-    for i in range(0, len(encoded), 16000):
-        ssh(f"printf '%s' '{encoded[i:i + 16000]}' >> {target}.new")
-    ssh(f"base64 -d {target}.new > {target} && rm -f {target}.new "
-        f"&& test -s {target}")
+    ssh(f"base64 -d > {target}.new && mv -f {target}.new {target} && test -s {target}",
+        stdin=encoded.encode())
     http(CONTROLLER + "/configs?force=true", {"path": target},
          timeout=30, method="PUT")
     return len(data)
@@ -167,6 +169,18 @@ def wait_for_publish(baseline, deadline=600):
     return ""
 
 
+def push_only():
+    size = push_profile()
+    time.sleep(5)
+    node, alive = live_node()
+    if node:
+        api("/proxies/AUTO", {"name": node}, method="PUT")
+        time.sleep(3)
+    code = exit_code()
+    print(f"pushed bytes={size}; node={node}; google={code}")
+    return 0 if code == "204" else 1
+
+
 def run(force=False):
     code = exit_code()
     if code == "204" and not force:
@@ -175,7 +189,7 @@ def run(force=False):
     print(f"dead: google={code}; probing pool")
     node, alive = live_node()
     if node:
-        api("/proxies/AUTO", {"name": node})
+        api("/proxies/AUTO", {"name": node}, method="PUT")
         time.sleep(3)
         code = exit_code()
         print(f"selected {node} (live={alive}); google={code}")
@@ -194,7 +208,7 @@ def run(force=False):
     time.sleep(5)
     node, alive = live_node()
     if node:
-        api("/proxies/AUTO", {"name": node})
+        api("/proxies/AUTO", {"name": node}, method="PUT")
         time.sleep(3)
     code = exit_code()
     print(f"pushed version={version} bytes={size}; node={node}; google={code}")
@@ -204,4 +218,6 @@ def run(force=False):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--force", action="store_true", help="ignore a healthy exit and rebuild")
-    raise SystemExit(run(ap.parse_args().force))
+    ap.add_argument("--push-only", action="store_true", help="publish current profile to router")
+    args = ap.parse_args()
+    raise SystemExit(push_only() if args.push_only else run(args.force))

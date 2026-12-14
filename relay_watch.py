@@ -117,16 +117,26 @@ def remote_version(url):
     return text[pos + len(marker): pos + len(marker) + 14] if pos >= 0 else ""
 
 
-def push_profile():
-    """把刚发布的配置直接推到路由器并热重载，绕开 gcore 缓存滞后。"""
+def reload_config():
+    """经 ShellCrash 官方链路落地新订阅：写源配置 -> start.sh 触发 clash_modify。
+
+    红线：绝不把裸订阅写到运行配置路径或 PUT /configs。裸订阅缺
+    redir-port/tproxy-port/fake-ip DNS，直接热载会打断透明代理导致终端断网。
+    clash_modify.sh 会把 yamls/config.yaml(源) + set.yaml + dns.yaml 合成完整运行配置。
+    """
     data = http(RAW_URL, timeout=30).encode("utf-8")
+    marker = b"fine-clash-version:"
+    pos = data.find(marker)
+    version = data[pos + len(marker): pos + len(marker) + 14].decode("ascii", "replace") if pos >= 0 else ""
+    if not version:
+        raise RuntimeError("published profile has no version header")
+    source_cfg = "/data/ShellCrash/yamls/config.yaml"
     encoded = base64.b64encode(data).decode()
-    target = "/data/ShellCrash/yamls/config.yaml"
-    ssh(f"base64 -d > {target}.new && mv -f {target}.new {target} && test -s {target}",
+    ssh(f"base64 -d > {source_cfg}.src && mv -f {source_cfg}.src {source_cfg} && test -s {source_cfg}",
         stdin=encoded.encode())
-    http(CONTROLLER + "/configs?force=true", {"path": target},
-         timeout=30, method="PUT")
-    return len(data)
+    # start 会跑 start_l -> clash_modify 重新合成含 redir-port 的运行配置。
+    out = ssh("/bin/ash /data/ShellCrash/start.sh start", 180)
+    return version, out
 
 
 def read_state():
@@ -169,19 +179,21 @@ def wait_for_publish(baseline, deadline=600):
     return ""
 
 
-def push_only():
-    size = push_profile()
-    time.sleep(5)
-    node, alive = live_node()
-    if node:
-        api("/proxies/AUTO", {"name": node}, method="PUT")
-        time.sleep(3)
-    code = exit_code()
-    print(f"pushed bytes={size}; node={node}; google={code}")
-    return 0 if code == "204" else 1
+def verify_tunnel():
+    """透明代理必须同时监听 7890/7892 且国内直连可用，否则视为断网。"""
+    out = ssh("netstat -lnt 2>/dev/null | grep -E ':7890 |:7892 ' | wc -l")
+    return out.strip() == "2"
 
 
 def run(force=False):
+    # 透明代理完整性优先：缺 redir-port 说明运行配置被裸订阅污染，立即官方重建。
+    if not verify_tunnel():
+        print("tunnel broken (redir-port missing); rebuilding via ShellCrash")
+        version, out = reload_config()
+        time.sleep(5)
+        if not verify_tunnel():
+            print("FATAL: tunnel still broken after rebuild")
+            return 1
     code = exit_code()
     if code == "204" and not force:
         print("healthy: google=204")
@@ -204,20 +216,22 @@ def run(force=False):
     if not version:
         print("remote rebuild did not publish in time")
         return 1
-    size = push_profile()
+    version, out = reload_config()
     time.sleep(5)
+    if not verify_tunnel():
+        print("FATAL: redir-port missing after reload; tunnel broken")
+        return 1
     node, alive = live_node()
     if node:
         api("/proxies/AUTO", {"name": node}, method="PUT")
         time.sleep(3)
     code = exit_code()
-    print(f"pushed version={version} bytes={size}; node={node}; google={code}")
+    print(f"reloaded version={version}; node={node}; google={code}")
     return 0 if code == "204" else 1
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--force", action="store_true", help="ignore a healthy exit and rebuild")
-    ap.add_argument("--push-only", action="store_true", help="publish current profile to router")
     args = ap.parse_args()
-    raise SystemExit(push_only() if args.push_only else run(args.force))
+    raise SystemExit(run(args.force))

@@ -44,8 +44,9 @@ def _write_published_config(path, nodes):
 
 
 def _no_health(monkeypatch):
-    """隔离真实 source_health.json，保证聚合测试确定性。"""
+    """隔离真实健康快照与持久源池，保证聚合测试确定性。"""
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", Path("/nonexistent/source_health.json"))
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", Path("/nonexistent/discovered_sources.json"))
 
 
 # ---- 代理组 ----
@@ -267,6 +268,7 @@ def test_collect_flat_discovers_when_too_few_good_sources(monkeypatch):
 
 def test_collect_flat_skips_discovery_when_pool_healthy(monkeypatch, tmp_path):
     # 三个源都有新鲜正测量：不触发补源。
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", tmp_path / "discovered_sources.json")
     srcs = [{"id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
              "prefix": f"S{i}-", "take": 10} for i in range(3)]
     monkeypatch.setattr(bf, "SOURCES", srcs)
@@ -302,6 +304,7 @@ def test_collect_flat_replaces_sources_measured_zero(monkeypatch, tmp_path):
         "sources": {s["url"]: 0 for s in srcs},
     }), encoding="utf-8")
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", tmp_path / "discovered_sources.json")
     monkeypatch.setattr(bf, "SOURCES", srcs)
     nodes_by_url = {
         s["url"]: {"proxies": [_node(f"{s['id']}-{i}", f"{s['id']}-{i}.example")
@@ -348,6 +351,7 @@ def test_unknown_health_does_not_count_parseable_source_as_healthy(monkeypatch):
 # ---- 源发现 ----
 
 def test_discover_adopts_new_repo_without_code_change(monkeypatch):
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", Path("/nonexistent/discovered_sources.json"))
     import json
     repo = "some-new-owner/brand-new-clash-repo"
     repo_url = f"https://raw.githubusercontent.com/{repo}/main/clash.yaml"
@@ -377,6 +381,7 @@ def test_discover_adopts_new_repo_without_code_change(monkeypatch):
 
 
 def test_discover_adds_new_host_without_code_change(monkeypatch):
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", Path("/nonexistent/discovered_sources.json"))
     import json
     monkeypatch.setattr(bf, "MIN_SOURCE_NODES", 2)
     monkeypatch.setattr(bf, "DISCOVERY_PATHS", ("clash.yaml",))
@@ -413,6 +418,7 @@ def test_discover_adds_new_host_without_code_change(monkeypatch):
 
 
 def test_discover_is_fail_soft_when_a_host_is_blocked(monkeypatch):
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", Path("/nonexistent/discovered_sources.json"))
     bad = {
         "id": "blocked", "search": lambda q, since: "https://blocked.invalid/s",
         "list_key": "", "full_key": "full_name", "branch_key": "default_branch",

@@ -172,7 +172,7 @@ def prefer_auto_if_qualified():
     proxies = api("/proxies").get("proxies", {})
     fine_now = proxies.get("Fine", {}).get("now")
     auto_now = proxies.get("AUTO", {}).get("now")
-    if not auto_now or auto_now in ("DIRECT", "REJECT"):
+    if not fine_now or not auto_now or auto_now in ("DIRECT", "REJECT"):
         return False
     if probe_node(auto_now) is None:
         return False
@@ -184,8 +184,8 @@ def prefer_auto_if_qualified():
     if required_services_pass(service_statuses()):
         return True
 
-    if fine_now and fine_now not in ("AUTO", "DIRECT", "REJECT"):
-        select_node(fine_now)
+    if fine_now != "AUTO":
+        api("/proxies/Fine", {"name": fine_now}, method="PUT")
         time.sleep(2)
     return False
 

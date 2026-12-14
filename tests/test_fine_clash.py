@@ -781,3 +781,27 @@ def test_relay_rolls_back_to_previous_node_if_auto_recheck_fails(monkeypatch):
 
     assert not rw.prefer_auto_if_qualified()
     assert ("/proxies/Fine", {"name": "PREVIOUS-QUALIFIED"}, "PUT") in calls
+
+
+def test_relay_rolls_back_to_direct_when_auto_recheck_fails(monkeypatch):
+    calls = []
+
+    def fake_api(path, data=None, method=None):
+        calls.append((path, data, method))
+        if path == "/proxies":
+            return {"proxies": {
+                "Fine": {"now": "DIRECT"},
+                "AUTO": {"now": "AUTO-QUALIFIED"},
+            }}
+        return {}
+
+    monkeypatch.setattr(rw, "api", fake_api)
+    monkeypatch.setattr(rw, "probe_node", lambda name: {"name": name})
+    monkeypatch.setattr(
+        rw, "service_statuses",
+        lambda: {**{name: "204" for name in rw.SERVICE_CHECKS}, "Gemini": "403"},
+    )
+    monkeypatch.setattr(rw.time, "sleep", lambda _: None)
+
+    assert not rw.prefer_auto_if_qualified()
+    assert ("/proxies/Fine", {"name": "DIRECT"}, "PUT") in calls

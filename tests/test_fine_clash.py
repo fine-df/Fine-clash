@@ -735,3 +735,49 @@ def test_relay_watch_candidate_requires_all_five_services(monkeypatch):
         lambda name, target, timeout_ms=8000: 150 if target != targets[2] else 0,
     )
     assert rw.probe_node("partially-working-node") is None
+
+
+def test_relay_restores_auto_only_after_auto_node_passes_all_services(monkeypatch):
+    calls = []
+
+    def fake_api(path, data=None, method=None):
+        calls.append((path, data, method))
+        if path == "/proxies":
+            return {"proxies": {
+                "Fine": {"now": "PREVIOUS-QUALIFIED"},
+                "AUTO": {"now": "AUTO-QUALIFIED"},
+            }}
+        return {}
+
+    monkeypatch.setattr(rw, "api", fake_api)
+    monkeypatch.setattr(rw, "probe_node", lambda name: {"name": name} if name == "AUTO-QUALIFIED" else None)
+    monkeypatch.setattr(rw, "service_statuses",
+                        lambda: {name: "204" for name in rw.SERVICE_CHECKS})
+    monkeypatch.setattr(rw.time, "sleep", lambda _: None)
+
+    assert rw.prefer_auto_if_qualified()
+    assert ("/proxies/Fine", {"name": "AUTO"}, "PUT") in calls
+
+
+def test_relay_rolls_back_to_previous_node_if_auto_recheck_fails(monkeypatch):
+    calls = []
+
+    def fake_api(path, data=None, method=None):
+        calls.append((path, data, method))
+        if path == "/proxies":
+            return {"proxies": {
+                "Fine": {"now": "PREVIOUS-QUALIFIED"},
+                "AUTO": {"now": "AUTO-QUALIFIED"},
+            }}
+        return {}
+
+    monkeypatch.setattr(rw, "api", fake_api)
+    monkeypatch.setattr(rw, "probe_node", lambda name: {"name": name})
+    monkeypatch.setattr(
+        rw, "service_statuses",
+        lambda: {**{name: "204" for name in rw.SERVICE_CHECKS}, "X": "403"},
+    )
+    monkeypatch.setattr(rw.time, "sleep", lambda _: None)
+
+    assert not rw.prefer_auto_if_qualified()
+    assert ("/proxies/Fine", {"name": "PREVIOUS-QUALIFIED"}, "PUT") in calls

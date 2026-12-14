@@ -163,6 +163,33 @@ def select_node(name):
     api("/proxies/Fine", {"name": name}, method="PUT")
 
 
+def prefer_auto_if_qualified():
+    """只在 AUTO 当前节点通过五项实测时恢复 AUTO，且回切后再次验证。
+
+    失败时回滚到调用前 Fine.now 的选择；调用方仅在原路线已通过五项
+    服务检查时执行本函数，所以失败回滚不会把已知可用路线换成未验证路线。
+    """
+    proxies = api("/proxies").get("proxies", {})
+    fine_now = proxies.get("Fine", {}).get("now")
+    auto_now = proxies.get("AUTO", {}).get("now")
+    if not auto_now or auto_now in ("DIRECT", "REJECT"):
+        return False
+    if probe_node(auto_now) is None:
+        return False
+    if fine_now == "AUTO":
+        return True
+
+    api("/proxies/Fine", {"name": "AUTO"}, method="PUT")
+    time.sleep(3)
+    if required_services_pass(service_statuses()):
+        return True
+
+    if fine_now and fine_now not in ("AUTO", "DIRECT", "REJECT"):
+        select_node(fine_now)
+        time.sleep(2)
+    return False
+
+
 def service_statuses():
     """经路由器当前实际出口逐项验证五项服务的 HTTP 状态。"""
     commands = []
@@ -343,7 +370,12 @@ def run(force=False):
 
     statuses = service_statuses()
     if required_services_pass(statuses) and not force:
-        print(f"healthy: all required services passed: {statuses}")
+        # 若之前因 AUTO 不合格而固定到某个节点，只有 AUTO 当前节点通过同样
+        # 五项服务验证，才回切到 AUTO，继续保留原有 300 秒本地测速。
+        if prefer_auto_if_qualified():
+            print(f"healthy: AUTO restored after five-service verification: {statuses}")
+        else:
+            print(f"healthy: keep current five-service-qualified route: {statuses}")
         return 0
 
     print(f"current route failed one or more required services: {statuses}; probing pool")

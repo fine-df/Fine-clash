@@ -16,23 +16,5 @@
     "url": "https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/clients/clash.yaml",
     "prefix": "DS2-",
     "take": 300
-  },
-  {
-    "id": "discovered-github-shifeiquan520/shifeiquan3",
-    "url": "https://raw.githubusercontent.com/shifeiquan520/shifeiquan3/main/output/clash.yaml",
-    "prefix": "DS3-",
-    "take": 300
-  },
-  {
-    "id": "discovered-github-sunmiao4458/free-proxy-airport",
-    "url": "https://raw.githubusercontent.com/sunmiao4458/free-proxy-airport/main/output/clash.yaml",
-    "prefix": "DS4-",
-    "take": 300
-  },
-  {
-    "id": "discovered-github-such757/freeip",
-    "url": "https://raw.githubusercontent.com/such757/freeip/main/output/clash.yaml",
-    "prefix": "DS5-",
-    "take": 300
   }
 ]

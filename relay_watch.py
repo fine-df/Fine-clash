@@ -7,7 +7,6 @@ task.sh 104；GitHub token 从本机 git 凭据管理器读取，不落盘、不
 from __future__ import annotations
 
 import argparse
-import base64
 import concurrent.futures
 import json
 import os
@@ -118,24 +117,17 @@ def remote_version(url):
 
 
 def reload_config():
-    """经 ShellCrash 官方链路落地新订阅：写源配置 -> start.sh 触发 clash_modify。
+    """经 ShellCrash 官方入口 task.sh 104 落地新订阅并重建完整运行配置。
 
-    红线：绝不把裸订阅写到运行配置路径或 PUT /configs。裸订阅缺
-    redir-port/tproxy-port/fake-ip DNS，直接热载会打断透明代理导致终端断网。
-    clash_modify.sh 会把 yamls/config.yaml(源) + set.yaml + dns.yaml 合成完整运行配置。
+    红线：绝不写运行配置路径、绝不 PUT /configs。裸订阅缺 redir-port/
+    tproxy-port/fake-ip DNS，直接热载会打断透明代理导致终端断网。
+    task.sh 104 -> get_core_config -> clash_config_check -> clash_modify -> start，
+    是唯一被验证可靠的重建路径。CDN 可能滞后，故先把版本降级让 104 放行。
     """
-    data = http(RAW_URL, timeout=30).encode("utf-8")
-    marker = b"fine-clash-version:"
-    pos = data.find(marker)
-    version = data[pos + len(marker): pos + len(marker) + 14].decode("ascii", "replace") if pos >= 0 else ""
-    if not version:
-        raise RuntimeError("published profile has no version header")
-    source_cfg = "/data/ShellCrash/yamls/config.yaml"
-    encoded = base64.b64encode(data).decode()
-    ssh(f"base64 -d > {source_cfg}.src && mv -f {source_cfg}.src {source_cfg} && test -s {source_cfg}",
-        stdin=encoded.encode())
-    # start 会跑 start_l -> clash_modify 重新合成含 redir-port 的运行配置。
-    out = ssh("/bin/ash /data/ShellCrash/start.sh start", 180)
+    ssh("sed -i 's/fine-clash-version:[0-9]*/fine-clash-version:20260101000000/' "
+        "/data/ShellCrash/yamls/config.yaml")
+    out = ssh("/bin/ash /data/ShellCrash/task.sh 104", 180)
+    version = remote_version(RAW_URL)
     return version, out
 
 
@@ -169,14 +161,26 @@ def trigger_rebuild():
     return True, baseline
 
 
-def wait_for_publish(baseline, deadline=600):
+def wait_for_ci(deadline=480):
+    """等本次 workflow_dispatch run 结束（成功/失败都返回，仍继续 reload）。"""
+    token = git_token()
+    from datetime import datetime, timezone
+    start = datetime.fromtimestamp(read_state().get("last_dispatch", 0), timezone.utc)
     end = time.time() + deadline
+    url = f"https://api.github.com/repos/{REPO}/actions/runs?event=workflow_dispatch&per_page=5"
     while time.time() < end:
-        v = remote_version(RAW_URL)
-        if v and v > baseline:
-            return v
+        try:
+            runs = json.loads(http(url, token=token, timeout=20))["workflow_runs"]
+            for r in runs:
+                created = datetime.fromisoformat(r["created_at"].replace("Z", "+00:00"))
+                if created >= start:
+                    if r["status"] == "completed":
+                        return True
+                    break
+        except Exception:
+            pass
         time.sleep(15)
-    return ""
+    return False
 
 
 def verify_tunnel():
@@ -211,10 +215,11 @@ def run(force=False):
     if not triggered:
         print(f"remote rebuild skipped: {reason}")
         return 1
-    print(f"remote rebuild triggered; baseline={reason}")
-    version = wait_for_publish(reason)
-    if not version:
-        print("remote rebuild did not publish in time")
+    print(f"remote rebuild triggered; waiting for CI")
+    # CI 构建可能产出与上一轮相同的内容(版本不变)，故不依赖版本增长；
+    # 轮询该次 dispatch 的 run 结束即可，超时则放弃本轮(下一周期重试)。
+    if not wait_for_ci():
+        print("CI did not finish in time")
         return 1
     version, out = reload_config()
     time.sleep(5)

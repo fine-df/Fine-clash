@@ -20,10 +20,20 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import paramiko
 import yaml
 
-paramiko.Transport._disabled_algorithms = {}
+# paramiko 只在本机 ssh() 用；延迟导入让 CI/测试环境（无此依赖）也能安全
+# import 本模块做纯逻辑校验，不再因缺依赖让整个测试步骤失败。
+_paramiko = None
+
+
+def _get_paramiko():
+    global _paramiko
+    if _paramiko is None:
+        import paramiko
+        paramiko.Transport._disabled_algorithms = {}
+        _paramiko = paramiko
+    return _paramiko
 
 CONTROLLER = "http://192.168.0.1:9999"
 ROUTER = ("192.168.0.1", 22)
@@ -75,6 +85,7 @@ def exit_code():
 
 
 def ssh(command, timeout=60, stdin=None):
+    paramiko = _get_paramiko()
     s = socket.create_connection(ROUTER, timeout=30)
     t = paramiko.Transport(sock=s); t._disabled_algorithms = {}
     t.start_client(); t.auth_password(USER, PASSWORD)

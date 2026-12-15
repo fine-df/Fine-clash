@@ -94,12 +94,15 @@ def all_sources():
     return list(SOURCES) + load_discovered_sources()
 
 
-MIN_GOOD_SOURCES = 3        # 健康源不足此数则触发补源搜索
+MIN_GOOD_SOURCES = 3        # 补源搜索的目标源数
 MIN_SOURCE_NODES = 5       # 源至少要产出这么多可解析节点
+MIN_LIVE_NODES = 3          # 实测活节点不足此数即视为"没节点"→换源
 SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
 DISCOVERED_FILE = Path(__file__).with_name("discovered_sources.json")
 MAX_DISCOVERED_SOURCES = 12
-SOURCE_HEALTH_MAX_AGE_HOURS = 36
+# relay 每 2 分钟推一次快照；过期即视为无节点→换源，不让陈旧的"有节点"假象
+# 阻止补源。这是"当前没节点就换源"规则的时间基准。
+SOURCE_HEALTH_MAX_AGE_MINUTES = 10
 SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
 MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
 HEALTH_URL = "https://www.google.com/generate_204"
@@ -553,9 +556,9 @@ def _fresh(data, now):
     age = current.astimezone(timezone.utc) - measured_at.astimezone(timezone.utc)
     if age < timedelta(minutes=-5):
         raise ValueError("timestamp is in the future")
-    if age > timedelta(hours=SOURCE_HEALTH_MAX_AGE_HOURS):
-        raise ValueError(f"stale ({age.total_seconds() / 3600:.1f}h; "
-                         f"limit {SOURCE_HEALTH_MAX_AGE_HOURS}h)")
+    if age > timedelta(minutes=SOURCE_HEALTH_MAX_AGE_MINUTES):
+        raise ValueError(f"stale ({age.total_seconds() / 60:.1f}min; "
+                         f"limit {SOURCE_HEALTH_MAX_AGE_MINUTES}min)")
 
 
 def source_alive_counts(now=None):
@@ -700,12 +703,13 @@ def collect_flat(force_discover=False):
     for src in all_sources():
         ingest(src)
 
-    # 规则：没节点才换源。快照里有中国侧实测活节点就是"有节点"，
-    # 绝不触发慢速全网补源（那会卡死构建、让订阅几个小时不更新）。
-    has_live = bool(priority_hashes)
-    if force_discover or (not has_live and good_sources < MIN_GOOD_SOURCES):
+    # 规则：当前没节点就换源。判据是中国侧实测活节点数——不足 MIN_LIVE_NODES
+    # 即视为没节点，不再用"快照里随便有一个指纹就算有节点"的假象拖延补源。
+    # 快照过期（relay 停更/推送失败）时 priority_hashes 为空，同样落入换源。
+    live_count = len(priority_hashes)
+    if force_discover or live_count < MIN_LIVE_NODES:
         need = max(MIN_GOOD_SOURCES - good_sources, 2 if force_discover else 0)
-        print(f"collect_flat: no live nodes; discovering {need}")
+        print(f"collect_flat: live nodes {live_count} < {MIN_LIVE_NODES}; discovering {need}")
         _LAST_DISCOVERED = discover_sources(need, active_urls)
         for src in _LAST_DISCOVERED:
             ingest(src)

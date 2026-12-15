@@ -143,12 +143,12 @@ def test_health_rejects_stale_and_future_data(tmp_path, monkeypatch):
     }), encoding="utf-8")
     assert bf.source_alive_counts(now=now) == {}
     health.write_text(json.dumps({
-        "as_of": "2026-12-07T04:30:00Z",
+        "as_of": "2026-12-07T04:58:00Z",  # TTL 窗口内（分钟级）
         "sources": {"https://example.invalid/a.yaml": 2},
     }), encoding="utf-8")
     assert bf.source_alive_counts(now=now) == {"https://example.invalid/a.yaml": 2}
     health.write_text(json.dumps({
-        "as_of": "2026-12-07T04:30:00Z",
+        "as_of": "2026-12-07T04:58:00Z",
         "sources": {"https://example.invalid/a.yaml": True},  # bool 非法
     }), encoding="utf-8")
     assert bf.source_alive_counts(now=now) == {}
@@ -273,10 +273,12 @@ def test_collect_flat_skips_discovery_when_pool_healthy(monkeypatch, tmp_path):
              "prefix": f"S{i}-", "take": 10} for i in range(3)]
     monkeypatch.setattr(bf, "SOURCES", srcs)
     health = tmp_path / "source_health.json"
+    live_hashes = ["%032d" % i for i in range(bf.MIN_LIVE_NODES)]
     health.write_text(json.dumps({
         "as_of": datetime.now(timezone.utc).isoformat(),
         "measurement": "test fixture",
         "sources": {s["url"]: bf.MIN_SOURCE_NODES for s in srcs},
+        "live_node_hashes": live_hashes,
     }), encoding="utf-8")
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     nodes_by_url = {
@@ -694,3 +696,93 @@ def test_force_discover_runs_on_healthy_pool(monkeypatch, tmp_path):
     flat = bf.collect_flat(force_discover=True)
     assert any(n["server"] == "d1-0.example" for n in flat)
     assert bf._LAST_DISCOVERED == [extra]
+
+
+# ---- 根治回归锁：断网即换源，绝不再假闭环 ----
+
+def test_health_ttl_is_minutes_not_hours():
+    """快照 TTL 必须是分钟级：陈旧快照被当成有节点会拖住换源数小时。"""
+    assert bf.SOURCE_HEALTH_MAX_AGE_MINUTES <= 15
+    assert not hasattr(bf, "SOURCE_HEALTH_MAX_AGE_HOURS")
+
+
+def test_collect_flat_discovers_when_live_below_threshold(monkeypatch, tmp_path):
+    """实测活节点不足阈值即换源，不能只看源计数。"""
+    monkeypatch.setattr(bf, "DISCOVERED_FILE", tmp_path / "discovered_sources.json")
+    srcs = [{"id": f"s{i}", "url": f"https://example.invalid/s{i}.yaml",
+             "prefix": f"S{i}-", "take": 10} for i in range(3)]
+    monkeypatch.setattr(bf, "SOURCES", srcs)
+    health = tmp_path / "source_health.json"
+    health.write_text(json.dumps({
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "measurement": "test fixture",
+        "sources": {s["url"]: bf.MIN_SOURCE_NODES for s in srcs},
+        "live_node_hashes": ["%032d" % i for i in range(bf.MIN_LIVE_NODES - 1)],
+    }), encoding="utf-8")
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: {
+        "proxies": [_node(f"{url}-{i}", f"{url.rsplit('/', 1)[-1]}-{i}.example")
+                    for i in range(bf.MIN_SOURCE_NODES)]})
+    discovered = [{"id": "d", "url": "https://example.invalid/d.yaml",
+                   "prefix": "D-", "take": 10}]
+    calls = []
+    monkeypatch.setattr(bf, "discover_sources",
+                        lambda need, urls: calls.append(need) or discovered)
+    bf.collect_flat()
+    assert calls, "live hashes below threshold must trigger source discovery"
+
+
+def test_relay_push_files_sends_base64(monkeypatch):
+    """push_files 曾因缺 import base64 崩溃，健康快照从未推送成功。"""
+    import base64 as _b64
+    import json as _json
+    import relay_watch as rw
+
+    seen = {}
+
+    def fake_call(path, method="GET", body=None):
+        seen[path] = (method, body)
+        return {
+            "/git/ref/heads/main": {"object": {"sha": "old"}},
+            "/git/commits/old": {"tree": {"sha": "base"}},
+            "/git/blobs": {"sha": "blob1"},
+            "/git/trees": {"sha": "tree1"},
+            "/git/commits": {"sha": "commit1"},
+        }.get(path, {})
+
+    def fake_http(url, data=None, token=None, timeout=15, method=None):
+        path = url.split("/repos/" + rw.REPO, 1)[-1]
+        return _json.dumps(fake_call(path, method or "GET", data))
+
+    monkeypatch.setattr(rw, "git_token", lambda: "tok")
+    monkeypatch.setattr(rw, "http", fake_http)
+
+    payload = b'{"a": 1}'
+    assert rw.push_files({"source_health.json": payload}) == "commit1"
+    assert seen["/git/blobs"][1]["encoding"] == "base64"
+    assert seen["/git/blobs"][1]["content"] == _b64.b64encode(payload).decode()
+
+
+def test_relay_rebuild_when_probe_empty(monkeypatch):
+    """全池实测无活节点必须触发换源。"""
+    import relay_watch as rw
+
+    monkeypatch.setattr(rw, "read_state", lambda: {"last_resolve": 0})
+    monkeypatch.setattr(rw, "write_state", lambda s: None)
+    monkeypatch.setattr(rw, "probe_live_nodes", lambda: [])
+    rebuilt = []
+    monkeypatch.setattr(rw, "trigger_rebuild", lambda: rebuilt.append(True) or True)
+    monkeypatch.setattr(rw, "wait_for_ci", lambda **k: True)
+    monkeypatch.setattr(rw, "reload_config", lambda: ("", ""))
+    monkeypatch.setattr(rw, "verify_tunnel", lambda: True)
+
+    assert rw.resolve_no_node() is True
+    assert rebuilt == [True]
+
+
+def test_relay_probe_failure_is_fail_soft(monkeypatch):
+    """探测抛异常必须被吞掉返回空列表，不能卡死恢复链。"""
+    import relay_watch as rw
+
+    monkeypatch.setattr(rw, "http", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
+    assert rw.probe_live_nodes() == []

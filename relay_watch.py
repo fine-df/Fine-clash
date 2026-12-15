@@ -9,6 +9,7 @@ git 凭据读取，不落盘、不上路由器。
 from __future__ import annotations
 
 import argparse
+import base64
 import concurrent.futures
 import json
 import os
@@ -34,7 +35,9 @@ STATE = Path(__file__).with_name(".relay_state.json")
 HEALTH_FILE = Path(__file__).with_name("source_health.json")
 MIHOMO_BIN = r"D:\Program Files\mihomo\mihomo.exe"
 PROBE_URL = "https://www.google.com/generate_204"
-COOLDOWN_SECONDS = 15 * 60
+# 断网恢复的节流：2 分钟一轮，冷却 3 分钟即可（只挡同一故障的重复重建，
+# 不能像旧值 15 分钟那样让终端断网后干等一刻钟才换源）。
+COOLDOWN_SECONDS = 3 * 60
 
 
 def http(url, data=None, token=None, timeout=15, method=None):
@@ -157,13 +160,21 @@ def push_files(files):
 
 
 def probe_live_nodes():
-    """本机（中国侧）用 mihomo 实测 raw 全池，返回能开 Google 的节点。"""
+    """本机（中国侧）用 mihomo 实测 raw 全池，返回能开 Google 的节点。
+
+    探测崩溃/拉取失败一律 fail-soft 返回空，让上层走换源；绝不因一次探测
+    异常卡死整条恢复链（旧版 fail-loud 是"有节点却不换源"的元凶之一）。
+    """
     import build_final as bf
-    os.environ["MIHOMO_BIN"] = MIHOMO_BIN
-    profile = yaml.safe_load(http(RAW_URL, timeout=30))
-    nodes = [n for n in profile.get("proxies", [])
-             if n.get("name") not in ("AUTO", "DIRECT", "REJECT")]
-    return bf.probe_service_healthy_nodes(nodes)
+    try:
+        os.environ["MIHOMO_BIN"] = MIHOMO_BIN
+        profile = yaml.safe_load(http(RAW_URL, timeout=30))
+        nodes = [n for n in profile.get("proxies", [])
+                 if n.get("name") not in ("AUTO", "DIRECT", "REJECT")]
+        return bf.probe_service_healthy_nodes(nodes)
+    except Exception as exc:
+        print(f"full-pool probe failed ({exc}); treat as no live node")
+        return []
 
 
 def publish_health(live_nodes):
@@ -242,7 +253,8 @@ def verify_tunnel():
 
 
 def resolve_no_node():
-    """当前 AUTO 池无活节点：本机实测全池，写快照重排；全池无活则换源。"""
+    """当前 AUTO 池无活节点：本机实测全池，写快照重排；活节点不足则换源。"""
+    import build_final as build_final  # 局部导入：避免与 CLI 参数同名污染
     state = read_state()
     now = time.time()
     if now - state.get("last_resolve", 0) < COOLDOWN_SECONDS:
@@ -254,11 +266,17 @@ def resolve_no_node():
 
     print("no live node in AUTO; china-side full-pool probe")
     live = probe_live_nodes()
-    if live:
-        n = publish_health(live)
-        print(f"china-side live={len(live)}; published health hashes={n}; waiting CI")
-    else:
-        print("full pool has no live node; triggering source discovery")
+    live_enough = len(live) >= build_final.MIN_LIVE_NODES
+    if live_enough:
+        try:
+            n = publish_health(live)
+            print(f"china-side live={len(live)}; published health hashes={n}; waiting CI")
+        except Exception as exc:
+            print(f"health publish failed ({exc}); falling back to source discovery")
+            live_enough = False
+    if not live_enough:
+        print(f"full pool live={len(live)} < {build_final.MIN_LIVE_NODES}; "
+              "triggering source discovery")
         if not trigger_rebuild():
             print("source discovery skipped: no credential")
             return False

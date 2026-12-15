@@ -1,11 +1,15 @@
 {
   "measurement": "China-side local mihomo full-pool test (google generate_204)",
   "sources": {
-    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 1
+    "https://raw.githubusercontent.com/Au1rxx/free-vpn-subscriptions/main/output/clash.yaml": 4,
+    "https://raw.githubusercontent.com/Leechuihui/FreeHarbor/main/clients/clash.yaml": 1
   },
   "live_node_hashes": [
-    "1f0b996018aa287ea41e7a54e9822b63",
-    "42838ca47ca5ca5081cab52ceb9e379d"
+    "0beb6b6f17f5c43446492d015d6e2301",
+    "21fbfa2751c0b6dae113c880930edddf",
+    "935ce2ab88813e6f30ec540ece345729",
+    "e5e83fd49fa6700f69f58c46ae51b361",
+    "ec17e49802043a4461f01444487c8531"
   ],
-  "as_of": "2026-12-14T16:43:10Z"
+  "as_of": "2026-12-15T03:54:35Z"
 }

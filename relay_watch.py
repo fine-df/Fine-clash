@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
-"""路由器无节点闭环：探测 -> 优选可用节点 -> 触发 CI 强制补源 -> 更新订阅。
+"""中国侧自愈闭环：探测出口 -> 当前池优选 -> 无节点则本机实测全池、
+写健康快照、触发重建并重载。由本机定时任务每 2 分钟调用。
 
-由本机定时任务每 2 分钟调用一次。只使用 ShellCrash 已有的管理 API 与
-task.sh 104；GitHub token 从本机 git 凭据管理器读取，不落盘、不上路由器。
+红线：订阅落地只走 ShellCrash 官方 task.sh 104（含 clash_modify 注入
+redir-port/DNS）；绝不写运行配置、绝不 PUT /configs。GitHub token 从本机
+git 凭据读取，不落盘、不上路由器。
 """
 from __future__ import annotations
 
@@ -18,23 +20,25 @@ import urllib.request
 from pathlib import Path
 
 import paramiko
+import yaml
 
 paramiko.Transport._disabled_algorithms = {}
 
 CONTROLLER = "http://192.168.0.1:9999"
 ROUTER = ("192.168.0.1", 22)
 USER, PASSWORD = "root", "9eeb78d4"
-SUB_URL = "https://gcore.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml"
 RAW_URL = "https://raw.githubusercontent.com/fine-df/Fine-clash/main/live_clash.yaml"
 REPO = "fine-df/Fine-clash"
 WORKFLOW = "update.yml"
 STATE = Path(__file__).with_name(".relay_state.json")
+HEALTH_FILE = Path(__file__).with_name("source_health.json")
+MIHOMO_BIN = r"D:\Program Files\mihomo\mihomo.exe"
 PROBE_URL = "https://www.google.com/generate_204"
 COOLDOWN_SECONDS = 15 * 60
 
 
 def http(url, data=None, token=None, timeout=15, method=None):
-    headers = {"User-Agent": "fine-clash-relay/1.0"}
+    headers = {"User-Agent": "fine-clash-relay/2.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     body = json.dumps(data).encode() if data is not None else None
@@ -116,21 +120,6 @@ def remote_version(url):
     return text[pos + len(marker): pos + len(marker) + 14] if pos >= 0 else ""
 
 
-def reload_config():
-    """经 ShellCrash 官方入口 task.sh 104 落地新订阅并重建完整运行配置。
-
-    红线：绝不写运行配置路径、绝不 PUT /configs。裸订阅缺 redir-port/
-    tproxy-port/fake-ip DNS，直接热载会打断透明代理导致终端断网。
-    task.sh 104 -> get_core_config -> clash_config_check -> clash_modify -> start，
-    是唯一被验证可靠的重建路径。CDN 可能滞后，故先把版本降级让 104 放行。
-    """
-    ssh("sed -i 's/fine-clash-version:[0-9]*/fine-clash-version:20260101000000/' "
-        "/data/ShellCrash/yamls/config.yaml")
-    out = ssh("/bin/ash /data/ShellCrash/task.sh 104", 180)
-    version = remote_version(RAW_URL)
-    return version, out
-
-
 def read_state():
     try:
         return json.loads(STATE.read_text(encoding="utf-8"))
@@ -142,40 +131,84 @@ def write_state(state):
     STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def push_files(files):
+    """用 git data API 更新 main 上的文件（本机 git TLS 不可用）。files: path -> bytes。"""
+    token = git_token()
+    api_root = f"https://api.github.com/repos/{REPO}"
+
+    def call(path, method="GET", body=None):
+        return json.loads(http(api_root + path, data=body, token=token,
+                               method=method, timeout=40))
+
+    old = call("/git/ref/heads/main")["object"]["sha"]
+    base_tree = call(f"/git/commits/{old}")["tree"]["sha"]
+    tree = []
+    for path, content in files.items():
+        blob = call("/git/blobs", "POST",
+                    {"content": base64.b64encode(content).decode(), "encoding": "base64"})
+        tree.append({"path": path, "mode": "100644", "type": "blob", "sha": blob["sha"]})
+    new_tree = call("/git/trees", "POST", {"base_tree": base_tree, "tree": tree})
+    commit = call("/git/commits", "POST", {
+        "message": "data: refresh China-side live-node health snapshot",
+        "tree": new_tree["sha"], "parents": [old],
+    })
+    call("/git/refs/heads/main", "POST", {"sha": commit["sha"]})
+    return commit["sha"]
+
+
+def probe_live_nodes():
+    """本机（中国侧）用 mihomo 实测 raw 全池，返回能开 Google 的节点。"""
+    import build_final as bf
+    os.environ["MIHOMO_BIN"] = MIHOMO_BIN
+    profile = yaml.safe_load(http(RAW_URL, timeout=30))
+    nodes = [n for n in profile.get("proxies", [])
+             if n.get("name") not in ("AUTO", "DIRECT", "REJECT")]
+    return bf.probe_service_healthy_nodes(nodes)
+
+
+def publish_health(live_nodes):
+    """归因到源、写中国侧快照、推 GitHub（on push 触发 CI 重建）。"""
+    import build_final as bf
+    active = set()
+    for node in live_nodes:
+        for src in bf.all_sources():
+            if node["name"].startswith(src["prefix"]):
+                bf.NODE_SOURCE[node["name"]] = src["url"]
+                active.add(src["url"])
+                break
+    snapshot = bf.write_health_snapshot(
+        live_nodes, active, "China-side local mihomo full-pool test (google generate_204)")
+    push_files({"source_health.json": HEALTH_FILE.read_bytes()})
+    return len(snapshot["live_node_hashes"])
+
+
 def trigger_rebuild():
-    state = read_state()
-    now = time.time()
-    if now - state.get("last_dispatch", 0) < COOLDOWN_SECONDS:
-        return False, "cooldown"
+    """全池也无活节点：触发 CI 换源（force_discover）。"""
     token = git_token()
     if not token:
-        return False, "no-credential"
-    baseline = remote_version(RAW_URL)
+        return False
     http(f"https://api.github.com/repos/{REPO}/actions/workflows/{WORKFLOW}/dispatches",
          data={"ref": "main", "inputs": {"force_discover": "true",
-                                         "reason": "router-no-node"}},
+                                         "reason": "china-pool-no-live-node"}},
          token=token, timeout=25)
-    state["last_dispatch"] = now
-    state["baseline"] = baseline
-    write_state(state)
-    return True, baseline
+    return True
 
 
-def wait_for_ci(deadline=480):
-    """等本次 workflow_dispatch run 结束（成功/失败都返回，仍继续 reload）。"""
+def wait_for_ci(deadline=600, since=None):
+    """等本次 push/dispatch 触发的 run 结束（成功/失败都返回）。"""
     token = git_token()
-    from datetime import datetime, timezone
-    start = datetime.fromtimestamp(read_state().get("last_dispatch", 0), timezone.utc)
+    start = since if since is not None else read_state().get("last_dispatch", time.time())
     end = time.time() + deadline
-    url = f"https://api.github.com/repos/{REPO}/actions/runs?event=workflow_dispatch&per_page=5"
+    url = f"https://api.github.com/repos/{REPO}/actions/runs?per_page=8"
     while time.time() < end:
         try:
             runs = json.loads(http(url, token=token, timeout=20))["workflow_runs"]
             for r in runs:
-                created = datetime.fromisoformat(r["created_at"].replace("Z", "+00:00"))
-                if created >= start:
-                    if r["status"] == "completed":
-                        return True
+                from datetime import datetime
+                created = datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")).timestamp()
+                if created >= start - 30 and r["status"] == "completed":
+                    return True
+                if created >= start - 30:
                     break
         except Exception:
             pass
@@ -183,18 +216,68 @@ def wait_for_ci(deadline=480):
     return False
 
 
+def reload_config():
+    """降级本地版本号诱饵 + 官方 task.sh 104 重建完整运行配置。
+
+    task.sh 104 -> get_core_config 从 CDN 下载新版(已高于诱饵) -> clash_config_check
+    -> clash_modify 注入 redir-port/tproxy-port/fake-ip DNS -> start。这是唯一
+    被两次验证可靠的路径。绝不写运行配置、绝不 PUT /configs；也不预写源配置为
+    高版本——那会触发 core_config.sh 防降级拦截后 start 竞态，导致隧道断。
+    """
+    ssh("sed -i 's/fine-clash-version:[0-9]*/fine-clash-version:20260101000000/' "
+        "/data/ShellCrash/yamls/config.yaml")
+    out = ssh("/bin/ash /data/ShellCrash/task/task.sh 104", 180)
+    # 104 会 stop 核心，守护进程约 12 秒后拉起；固定 sleep 太早会误判断网。
+    for _ in range(12):
+        if verify_tunnel():
+            break
+        time.sleep(8)
+    return remote_version(RAW_URL), out
+
+
 def verify_tunnel():
-    """透明代理必须同时监听 7890/7892 且国内直连可用，否则视为断网。"""
+    """透明代理必须同时监听 7890/7892，否则视为断网。"""
     out = ssh("netstat -lnt 2>/dev/null | grep -E ':7890 |:7892 ' | wc -l")
     return out.strip() == "2"
+
+
+def resolve_no_node():
+    """当前 AUTO 池无活节点：本机实测全池，写快照重排；全池无活则换源。"""
+    state = read_state()
+    now = time.time()
+    if now - state.get("last_resolve", 0) < COOLDOWN_SECONDS:
+        print("resolve skipped: cooldown")
+        return False
+    state["last_resolve"] = now
+    state["last_dispatch"] = now
+    write_state(state)
+
+    print("no live node in AUTO; china-side full-pool probe")
+    live = probe_live_nodes()
+    if live:
+        n = publish_health(live)
+        print(f"china-side live={len(live)}; published health hashes={n}; waiting CI")
+    else:
+        print("full pool has no live node; triggering source discovery")
+        if not trigger_rebuild():
+            print("source discovery skipped: no credential")
+            return False
+
+    if not wait_for_ci(since=now):
+        print("CI did not finish in time")
+        return False
+    reload_config()
+    if not verify_tunnel():
+        print("FATAL: tunnel not back after reload; ShellCrash daemon did not restart core")
+        return False
+    return True
 
 
 def run(force=False):
     # 透明代理完整性优先：缺 redir-port 说明运行配置被裸订阅污染，立即官方重建。
     if not verify_tunnel():
         print("tunnel broken (redir-port missing); rebuilding via ShellCrash")
-        version, out = reload_config()
-        time.sleep(5)
+        reload_config()
         if not verify_tunnel():
             print("FATAL: tunnel still broken after rebuild")
             return 1
@@ -202,7 +285,7 @@ def run(force=False):
     if code == "204" and not force:
         print("healthy: google=204")
         return 0
-    print(f"dead: google={code}; probing pool")
+    print(f"dead: google={code}; probing current AUTO pool")
     node, alive = live_node()
     if node:
         api("/proxies/AUTO", {"name": node}, method="PUT")
@@ -211,32 +294,18 @@ def run(force=False):
         print(f"selected {node} (live={alive}); google={code}")
         if code == "204":
             return 0
-    triggered, reason = trigger_rebuild()
-    if not triggered:
-        print(f"remote rebuild skipped: {reason}")
-        return 1
-    print(f"remote rebuild triggered; waiting for CI")
-    # CI 构建可能产出与上一轮相同的内容(版本不变)，故不依赖版本增长；
-    # 轮询该次 dispatch 的 run 结束即可，超时则放弃本轮(下一周期重试)。
-    if not wait_for_ci():
-        print("CI did not finish in time")
-        return 1
-    version, out = reload_config()
-    time.sleep(5)
-    if not verify_tunnel():
-        print("FATAL: redir-port missing after reload; tunnel broken")
+    if not resolve_no_node():
         return 1
     node, alive = live_node()
     if node:
         api("/proxies/AUTO", {"name": node}, method="PUT")
         time.sleep(3)
     code = exit_code()
-    print(f"reloaded version={version}; node={node}; google={code}")
+    print(f"recovered: node={node}; google={code}")
     return 0 if code == "204" else 1
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--force", action="store_true", help="ignore a healthy exit and rebuild")
-    args = ap.parse_args()
-    raise SystemExit(run(args.force))
+    raise SystemExit(run(ap.parse_args().force))

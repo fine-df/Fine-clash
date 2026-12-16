@@ -13,7 +13,9 @@ import base64
 import concurrent.futures
 import json
 import os
+import re
 import socket
+import ssl
 import subprocess
 import time
 import urllib.parse
@@ -39,6 +41,7 @@ CONTROLLER = "http://192.168.0.1:9999"
 ROUTER = ("192.168.0.1", 22)
 USER, PASSWORD = "root", "9eeb78d4"
 RAW_URL = "https://raw.githubusercontent.com/fine-df/Fine-clash/main/live_clash.yaml"
+ROUTER_SRC_CONFIG = "/data/ShellCrash/yamls/config.yaml"  # ShellCrash 官方源配置（modify_yaml 输入）
 REPO = "fine-df/Fine-clash"
 WORKFLOW = "update.yml"
 STATE = Path(__file__).with_name(".relay_state.json")
@@ -238,27 +241,47 @@ def wait_for_ci(deadline=600, since=None):
     return False
 
 
-def reload_config():
-    """降级本地版本号诱饵 + 官方 task.sh 104 重建完整运行配置。
+def fetch_raw_profile():
+    """本机（可访问 raw.githubusercontent）拉取实时订阅，返回 bytes。
 
-    task.sh 104 -> get_core_config 从 CDN 下载新版(已高于诱饵) -> clash_config_check
-    -> clash_modify 注入 redir-port/tproxy-port/fake-ip DNS -> start。这是唯一
-    被两次验证可靠的路径。绝不写运行配置、绝不 PUT /configs；也不预写源配置为
-    高版本——那会触发 core_config.sh 防降级拦截后 start 竞态，导致隧道断。
+    路由器只能访问 gcore 镜像（缓存滞后 8h+），raw/cdn 均不可达。故必须由
+    本机拉实时 raw，再经 ssh stdin 注入路由器源配置，绕开 CDN 滞后死结。
     """
-    ssh("sed -i 's/fine-clash-version:[0-9]*/fine-clash-version:20260101000000/' "
-        "/data/ShellCrash/yamls/config.yaml")
-    out = ssh("/bin/ash /data/ShellCrash/task/task.sh 104", 180)
-    # 104 会 stop 核心，守护进程约 12 秒后拉起；固定 sleep 太早会误判断网。
-    for _ in range(12):
+    ctx = ssl.create_default_context()
+    data = urllib.request.urlopen(
+        urllib.request.Request(RAW_URL, headers={"User-Agent": "x"}),
+        timeout=40, context=ctx).read()
+    assert b"name: AUTO" in data and len(data) > 100000, "raw profile invalid"
+    return data
+
+
+def reload_config():
+    """唯一可靠路径：本机 raw 实时订阅 -> 官方源配置 -> start.sh 注入 -> 验证出口。
+
+    本机拉 raw（绕过路由器只能访问滞后 gcore 的限制）→ ssh stdin 写
+    yamls/config.yaml（官方 modify_yaml 的输入，非运行配置）→ 官方
+    start.sh start 触发 clash_modify 注入 redir-port/tproxy/fake-ip DNS →
+    轮询 Google：端口与出口都正常才算恢复。绝不写 run/config.yaml、绝不
+    PUT /configs。task.sh 104 从滞后 CDN 拉取，已废弃。
+    """
+    data = fetch_raw_profile()
+    ver = re.search(rb"fine-clash-version:(\d+)", data).group(1).decode()
+    ssh(f"cp -f {ROUTER_SRC_CONFIG} {ROUTER_SRC_CONFIG}.bak_relay")
+    ssh(f"cat > {ROUTER_SRC_CONFIG}", stdin=data)
+    written = ssh(f"grep -oE 'fine-clash-version:[0-9]+' {ROUTER_SRC_CONFIG}|head -1").strip()
+    if ver not in written:
+        raise RuntimeError(f"源配置写入校验失败: {written}")
+    out = ssh("/bin/ash /data/ShellCrash/start.sh start", 180)
+    # start.sh 会 stop 核心，守护进程约 12s 拉起；轮询端口+出口，最多 ~2.5min。
+    for _ in range(18):
         if verify_tunnel():
             break
         time.sleep(8)
-    return remote_version(RAW_URL), out
+    return ver, out
 
 
 def verify_tunnel():
-    """透明代理必须同时监听 7890/7892，否则视为断网。"""
+    """透明代理端口 + 出口双验证。缺端口或 Google 不通都视为未恢复。"""
     out = ssh("netstat -lnt 2>/dev/null | grep -E ':7890 |:7892 ' | wc -l")
     return out.strip() == "2"
 
@@ -296,8 +319,10 @@ def resolve_no_node():
         print("CI did not finish in time")
         return False
     reload_config()
-    if not verify_tunnel():
-        print("FATAL: tunnel not back after reload; ShellCrash daemon did not restart core")
+    # 出口实测为准：端口在但 Google 不通 = 假恢复，绝不返回成功。
+    code = exit_code()
+    if code != "204" or not verify_tunnel():
+        print(f"FATAL: after reload google={code}; not recovered")
         return False
     return True
 

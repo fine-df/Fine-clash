@@ -775,9 +775,50 @@ def test_relay_rebuild_when_probe_empty(monkeypatch):
     monkeypatch.setattr(rw, "wait_for_ci", lambda **k: True)
     monkeypatch.setattr(rw, "reload_config", lambda: ("", ""))
     monkeypatch.setattr(rw, "verify_tunnel", lambda: True)
+    monkeypatch.setattr(rw, "exit_code", lambda: "204")
 
     assert rw.resolve_no_node() is True
     assert rebuilt == [True]
+
+
+def test_relay_rejects_fake_recovery_when_google_dead(monkeypatch):
+    """reload 后端口在但 Google 不通 = 假恢复，必须判失败（gcore 滞后死结）。"""
+    import relay_watch as rw
+
+    monkeypatch.setattr(rw, "read_state", lambda: {"last_resolve": 0})
+    monkeypatch.setattr(rw, "write_state", lambda s: None)
+    monkeypatch.setattr(rw, "probe_live_nodes", lambda: [{"name": "X"}])
+    monkeypatch.setattr(rw, "publish_health", lambda live: 1)
+    monkeypatch.setattr(rw, "wait_for_ci", lambda **k: True)
+    monkeypatch.setattr(rw, "reload_config", lambda: ("", ""))
+    monkeypatch.setattr(rw, "verify_tunnel", lambda: True)  # 端口在
+    monkeypatch.setattr(rw, "exit_code", lambda: "000")    # 但出口死
+
+    assert rw.resolve_no_node() is False, "端口在但 Google=000 不得判为恢复"
+
+
+def test_relay_reload_uses_raw_not_gcore(monkeypatch):
+    """reload 必须本机拉 raw 实时订阅写入源配置，绝不从滞后 gcore 拉。"""
+    import relay_watch as rw
+
+    profile = (b"# fine-clash-version:20261216000000\n"
+               + b"proxies:\n  - name: AUTO\n" + b"x" * 200000)
+    monkeypatch.setattr(rw, "fetch_raw_profile", lambda: profile)
+    written = {}
+
+    def fake_ssh(cmd, timeout=60, stdin=None):
+        if stdin is not None:
+            written["data"] = stdin
+            return ""
+        if "grep -oE" in cmd:
+            return "fine-clash-version:20261216000000"
+        return ""
+
+    monkeypatch.setattr(rw, "ssh", fake_ssh)
+    monkeypatch.setattr(rw, "verify_tunnel", lambda: True)
+    ver, _ = rw.reload_config()
+    assert ver == "20261216000000"
+    assert written.get("data") == profile, "必须把 raw 内容写入路由器源配置"
 
 
 def test_relay_probe_failure_is_fail_soft(monkeypatch):

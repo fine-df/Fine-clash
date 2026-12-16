@@ -64,5 +64,11 @@
     "url": "https://raw.githubusercontent.com/15605875200-spec/abaaba/main/clash.yaml",
     "prefix": "DS10-",
     "take": 300
+  },
+  {
+    "id": "discovered-github-xifan001-lab/clash-sub",
+    "url": "https://raw.githubusercontent.com/xifan001-lab/clash-sub/main/clash.yaml",
+    "prefix": "DS11-",
+    "take": 300
   }
 ]

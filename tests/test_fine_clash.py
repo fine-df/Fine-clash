@@ -1,7 +1,7 @@
 """Fine-Clash 订阅管线测试。
 
-覆盖生成器（build_final.py）、中国侧写入器（china_health.py）与
-路由器同步脚本（_fine_sync.sh）的全部行为契约。
+覆盖生成器（build_final.py）、中国侧写入器（china_health.py）、
+V2Ray 候选池（v2_pool.py）与订阅结构校验库（_fine_sync.sh）的契约。
 """
 import hashlib
 import json
@@ -570,18 +570,6 @@ def test_atomic_write_preserves_old_file_on_error(tmp_path, monkeypatch):
     assert list(tmp_path.glob(".live_clash.yaml.*.tmp")) == []
 
 
-# ---- 服务准入门控 ----
-
-def test_service_filter_requires_every_service():
-    nodes = [_node("A", "a.example"), _node("B", "b.example"), _node("C", "c.example")]
-    results = [{"A": 100 + i} for i in range(len(bf.SERVICE_CHECKS))]
-    assert [n["name"] for n in bf.filter_nodes_by_service_results(nodes, results)] == ["A"]
-
-
-def test_service_filter_fails_closed_when_probe_result_is_missing():
-    assert bf.filter_nodes_by_service_results([_node("A", "a.example")], []) == []
-
-
 # ---- 配置与路由规则 ----
 
 def test_required_service_domains_route_through_fine_before_cn_geoip():
@@ -732,104 +720,7 @@ def test_collect_flat_discovers_when_live_below_threshold(monkeypatch, tmp_path)
     assert calls, "live hashes below threshold must trigger source discovery"
 
 
-def test_relay_push_files_sends_base64(monkeypatch):
-    """push_files 曾因缺 import base64 崩溃，健康快照从未推送成功。"""
-    import base64 as _b64
-    import json as _json
-    import relay_watch as rw
-
-    seen = {}
-
-    def fake_call(path, method="GET", body=None):
-        seen[path] = (method, body)
-        return {
-            "/git/ref/heads/main": {"object": {"sha": "old"}},
-            "/git/commits/old": {"tree": {"sha": "base"}},
-            "/git/blobs": {"sha": "blob1"},
-            "/git/trees": {"sha": "tree1"},
-            "/git/commits": {"sha": "commit1"},
-        }.get(path, {})
-
-    def fake_http(url, data=None, token=None, timeout=15, method=None):
-        path = url.split("/repos/" + rw.REPO, 1)[-1]
-        return _json.dumps(fake_call(path, method or "GET", data))
-
-    monkeypatch.setattr(rw, "git_token", lambda: "tok")
-    monkeypatch.setattr(rw, "http", fake_http)
-
-    payload = b'{"a": 1}'
-    assert rw.push_files({"source_health.json": payload}) == "commit1"
-    assert seen["/git/blobs"][1]["encoding"] == "base64"
-    assert seen["/git/blobs"][1]["content"] == _b64.b64encode(payload).decode()
-
-
-def test_relay_rebuild_when_probe_empty(monkeypatch):
-    """全池实测无活节点必须触发换源。"""
-    import relay_watch as rw
-
-    monkeypatch.setattr(rw, "read_state", lambda: {"last_resolve": 0})
-    monkeypatch.setattr(rw, "write_state", lambda s: None)
-    monkeypatch.setattr(rw, "probe_live_nodes", lambda: [])
-    rebuilt = []
-    monkeypatch.setattr(rw, "trigger_rebuild", lambda: rebuilt.append(True) or True)
-    monkeypatch.setattr(rw, "wait_for_ci", lambda **k: True)
-    monkeypatch.setattr(rw, "reload_config", lambda: ("", ""))
-    monkeypatch.setattr(rw, "verify_tunnel", lambda: True)
-    monkeypatch.setattr(rw, "exit_code", lambda: "204")
-
-    assert rw.resolve_no_node() is True
-    assert rebuilt == [True]
-
-
-def test_relay_rejects_fake_recovery_when_google_dead(monkeypatch):
-    """reload 后端口在但 Google 不通 = 假恢复，必须判失败（gcore 滞后死结）。"""
-    import relay_watch as rw
-
-    monkeypatch.setattr(rw, "read_state", lambda: {"last_resolve": 0})
-    monkeypatch.setattr(rw, "write_state", lambda s: None)
-    monkeypatch.setattr(rw, "probe_live_nodes", lambda: [{"name": "X"}])
-    monkeypatch.setattr(rw, "publish_health", lambda live: 1)
-    monkeypatch.setattr(rw, "wait_for_ci", lambda **k: True)
-    monkeypatch.setattr(rw, "reload_config", lambda: ("", ""))
-    monkeypatch.setattr(rw, "verify_tunnel", lambda: True)  # 端口在
-    monkeypatch.setattr(rw, "exit_code", lambda: "000")    # 但出口死
-
-    assert rw.resolve_no_node() is False, "端口在但 Google=000 不得判为恢复"
-
-
-def test_relay_reload_uses_raw_not_gcore(monkeypatch):
-    """reload 必须本机拉 raw 实时订阅写入源配置，绝不从滞后 gcore 拉。"""
-    import relay_watch as rw
-
-    profile = (b"# fine-clash-version:20261216000000\n"
-               + b"proxies:\n  - name: AUTO\n" + b"x" * 200000)
-    monkeypatch.setattr(rw, "fetch_raw_profile", lambda: profile)
-    written = {}
-
-    def fake_ssh(cmd, timeout=60, stdin=None):
-        if stdin is not None:
-            written["data"] = stdin
-            return ""
-        if "grep -oE" in cmd:
-            return "fine-clash-version:20261216000000"
-        return ""
-
-    monkeypatch.setattr(rw, "ssh", fake_ssh)
-    monkeypatch.setattr(rw, "verify_tunnel", lambda: True)
-    ver, _ = rw.reload_config()
-    assert ver == "20261216000000"
-    assert written.get("data") == profile, "必须把 raw 内容写入路由器源配置"
-
-
-def test_relay_probe_failure_is_fail_soft(monkeypatch):
-    """探测抛异常必须被吞掉返回空列表，不能卡死恢复链。"""
-    import relay_watch as rw
-
-    monkeypatch.setattr(rw, "http", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
-    assert rw.probe_live_nodes() == []
-
-
-# ---- V2Ray 候选池：隔离性 + 解码 + 去重 + 限额 ----
+# ---- V2Ray 候选池：解码 + 去重 + 限额 ----
 def test_v2_pool_merged_only_in_main_not_collect_flat():
     """V2Ray 只在 main 层并入；主源聚合逻辑 collect_flat 不受污染。"""
     src = (Path(__file__).resolve().parents[1] / "build_final.py").read_text(encoding="utf-8")
@@ -940,3 +831,28 @@ def test_load_v2_pool_reads_and_sanitizes(monkeypatch, tmp_path):
 def test_load_v2_pool_missing_file_is_empty(monkeypatch, tmp_path):
     monkeypatch.setattr(bf, "V2_POOL_FILE", tmp_path / "none.yaml")
     assert bf.load_v2_pool() == []
+
+
+# ---- 口径一致性回归锁 ----
+def test_no_stale_isolation_claims_in_v2_pipeline():
+    """V2 已并入唯一订阅：任何"完全隔离/不进唯一链接"注释都是旧口径。"""
+    root = Path(__file__).resolve().parents[1]
+    stale = ("不进 live_clash.yaml", "完全隔离", "不读取本文件",
+             "not merged into live_clash.yaml", "不受影响")
+    for rel in ("v2_pool.py", ".github/workflows/v2-pool.yml"):
+        text = (root / rel).read_text(encoding="utf-8")
+        for phrase in stale:
+            assert phrase not in text, (rel, phrase)
+
+
+def test_no_publish_side_service_gate():
+    """发布侧瞬时可达性门控已移除：CI 在美区测不出中国侧可用性。"""
+    src = Path(bf.__file__).read_text(encoding="utf-8")
+    assert "probe_service_healthy_nodes" not in src
+    assert "SERVICE_CHECKS" not in src
+
+
+def test_no_pc_relay_entrypoint():
+    """PC 常驻自愈脚本违反红线，仓库不得重新引入。"""
+    root = Path(__file__).resolve().parents[1]
+    assert not (root / "relay_watch.py").exists()

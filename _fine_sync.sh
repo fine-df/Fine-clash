@@ -1,16 +1,9 @@
 #!/bin/ash
-# Fine-Clash: 路由器同步唯一公共订阅。
-# 直接执行才跑主流程（basename == _fine_sync.sh）；被 source 时只暴露
-# check_groups() 和 vercmp() 供测试使用，无任何网络副作用。
+# 订阅结构契约校验库：check_groups() / vercmp()，供 CI 与测试 source 调用。
+# 路由器侧同步由 ShellCrash 官方 task.sh 104 与 zip_update.sh 负责；
+# 本文件不下载、不写配置、不重启核心。
 PATH=$PATH:/tmp/ShellCrash:/tmp/ctest:/data/clash/bin
 export PATH
-
-URL="https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml"
-DST="/tmp/ShellCrash/live_clash.yaml"
-TPL="/data/clash/yamls/config.yaml"
-TMP="/tmp/live_clash.sync"
-BIN="/tmp/ShellCrash/CrashCore"
-[ -x "$BIN" ] || BIN="/tmp/ctest/CrashCore"
 
 # vercmp REMOTE LOCAL -> 0 表示 REMOTE 严格更新。
 # 版本号是 14 位零填充时间戳，用 awk 按数值比较，避免 BusyBox 32 位溢出。
@@ -53,53 +46,3 @@ check_groups() {
     grep -Eq 'fine_final.yaml|fine-override:' "$f" && { echo "sync_fail_obsolete_profile"; return 1; }
     return 0
 }
-
-main() {
-    rm -f "$TMP"
-    HTTP=$(curl -fsS -m 30 -o "$TMP" -w "%{http_code}" "$URL" || true)
-    if [ "$HTTP" != "200" ]; then
-        echo "sync_skip_http_$HTTP"
-        rm -f "$TMP"
-        exit 0
-    fi
-
-    # 先验证再落地：任何失败都在触碰现有配置之前退出。
-    if ! check_groups "$TMP"; then
-        rm -f "$TMP"
-        exit 1
-    fi
-
-    REMOTE_VER=$(sed -n '1s/.*fine-clash-version:\([0-9]*\).*/\1/p' "$TMP")
-    LOCAL_VER=$(sed -n '1s/.*fine-clash-version:\([0-9]*\).*/\1/p' "$DST" 2>/dev/null || true)
-    REMOTE_VER=${REMOTE_VER:-0}
-    LOCAL_VER=${LOCAL_VER:-0}
-    if ! vercmp "$REMOTE_VER" "$LOCAL_VER"; then
-        echo "sync_keep_local_remote_ver_${REMOTE_VER}_local_ver_${LOCAL_VER}"
-        rm -f "$TMP"
-        exit 0
-    fi
-
-    "$BIN" -t -d /data/clash -f "$TMP" >/dev/null 2>&1 || {
-        echo "sync_selfcheck_fail"
-        rm -f "$TMP"
-        exit 1
-    }
-
-    if [ -f "$DST" ] && cmp -s "$TMP" "$DST"; then
-        echo "sync_same"
-        rm -f "$TMP"
-        exit 0
-    fi
-
-    cp "$TMP" "$DST"
-    cp "$TMP" "$TPL"
-    rm -f "$TMP"
-    /data/clash/start.sh stop >/dev/null 2>&1
-    sleep 5
-    /data/clash/start.sh start >/dev/null 2>&1
-    echo "sync_updated_$(date '+%m-%d %H:%M')"
-}
-
-if [ "${0##*/}" = "_fine_sync.sh" ]; then
-    main
-fi

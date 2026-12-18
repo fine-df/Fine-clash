@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""V2Ray 订阅候选池生成器（独立文件，不进 live_clash.yaml）。
+"""V2Ray 订阅候选池生成器。
 
 职责：拉 5 条 V2Ray 订阅 -> 解码 vmess/vless/trojan/ss -> 复用 build_final 的
 四端安全校验与清洗 -> 严格键去重 -> 按 server IP 限额 -> 均匀抽样到上限
--> 产出 v2_pool.yaml（独立 proxies + V2-POOL url-test 组）与统计报告。
+-> 产出 v2_pool.yaml 与统计报告。
 
-中国侧可用性不在 CI 判断（CI 在美区测不出）；本脚本只做"格式转换+去重+限额"，
-产出的是候选池，供路由器侧实测后取用。绝不修改主订阅构建链路。
+build_final.py 在 main() 中只读并入本文件：V2- 节点进 AUTO 前部交错与
+Fine 全量池，对外仍只有一条 live_clash.yaml。中国侧可用性不在 CI 判断；
+本脚本只做"格式转换+去重+限额"，不参与换源判定。
 """
 from __future__ import annotations
 
@@ -68,8 +69,6 @@ def _tls_fields(node: dict, params: dict) -> None:
     if params.get("sni"):
         node["sni"] = params["sni"]
         node["servername"] = params["sni"]
-    if params.get("fp"):
-        node["client-fingerprint"] = params["fp"]
     if params.get("alpn"):
         node["alpn"] = params["alpn"].split(",")
     if params.get("allowInsecure") in ("1", "true") or params.get("insecure") in ("1", "true"):
@@ -94,10 +93,6 @@ def _net_fields(node: dict, params: dict) -> None:
             node["grpc-opts"] = {"grpc-service-name": params.get("serviceName") or params.get("path", "")}
     elif net == "h2":
         node["network"] = "h2"
-        if params.get("path"):
-            node["http2-opts"] = {"path": params["path"]}
-        if params.get("host"):
-            node["http2-opts"]["host"] = params["host"].split(",")
     else:
         node["network"] = "tcp"
 
@@ -143,8 +138,6 @@ def decode_line(line: str) -> dict | None:
                 node["grpc-opts"] = {"grpc-service-name": d["path"]}
         elif net == "h2":
             node["network"] = "h2"
-            if d.get("path"):
-                node["http2-opts"] = {"path": d["path"]}
         if d.get("tls") in ("tls", "true", "1", True):
             node["tls"] = True
             if d.get("sni"):
@@ -168,11 +161,11 @@ def decode_line(line: str) -> dict | None:
             port = u.port
         except ValueError:
             return None
-        # SS 旧式的 server/port 从 base64 段解析，不能在此提前拦截
+        # SS 旧式订阅需从 base64 段解析 server/port，此处不做缺失校验
 
         if scheme == "vless://":
             node = {"type": "vless", "name": name, "server": server, "port": port,
-                    "uuid": urllib.parse.unquote(u.username), "encryption": params.get("encryption", "none")}
+                    "uuid": urllib.parse.unquote(u.username)}
             _net_fields(node, params)
             _tls_fields(node, params)
         elif scheme == "trojan://":
@@ -310,17 +303,9 @@ def build_pool(per_ip_cap=PER_IP_CAP, pool_cap=POOL_CAP):
 def write_pool(pool, stats, pool_file=POOL_FILE, stats_file=STATS_FILE):
     doc = {
         "proxies": pool,
-        "proxy-groups": [{
-            "name": "V2-POOL",
-            "type": "url-test",
-            "proxies": [n["name"] for n in pool],
-            "url": "https://www.google.com/generate_204",
-            "interval": 300,
-            "tolerance": 100,
-        }],
         "v2-pool-meta": {
             "as_of": stats["as_of"],
-            "note": "candidate pool only; not merged into live_clash.yaml; china-side probe required",
+            "note": "consumed by build_final.merge_v2_pool; no china-side probe here",
         },
     }
     pool_file.write_text(yaml.safe_dump(doc, allow_unicode=False, sort_keys=False), encoding="utf-8")

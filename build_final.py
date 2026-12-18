@@ -12,8 +12,11 @@
 - fail-closed：任何源失败、门控全灭、探测崩溃都拒绝覆盖现有订阅。
 - 免费源为唯一上游，禁止任何付费机场。
 
-流程: collect_flat(源聚合+健康排序+补源) -> probe_service_healthy_nodes
-(Google 准入门控) -> build_config -> atomic_write_text(live_clash.yaml)。
+流程: collect_flat(源聚合+健康排序+补源) -> merge_v2_pool(V2 候选并入)
+-> prune_unparseable_nodes(mihomo -t 隔离坏节点) -> build_config
+-> atomic_write_text(live_clash.yaml)。发布侧不做瞬时可达性准入：
+CI 在美区测不出中国侧可用性；活节点排序依赖中国侧健康快照，
+最终选优由终端 AUTO(url-test) 完成。
 """
 from __future__ import annotations
 
@@ -27,7 +30,6 @@ import shutil
 import ssl
 import subprocess
 import tempfile
-import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -109,12 +111,9 @@ MAX_DISCOVERED_SOURCES = 12
 SOURCE_HEALTH_MAX_AGE_MINUTES = 10
 SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
 MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
+# AUTO url-test 探测目标。发布侧不做瞬时可达性准入：CI 在美区测不出
+# 中国侧可用性，按瞬时结果砍节点会把订阅塌缩成个位数。
 HEALTH_URL = "https://www.google.com/generate_204"
-
-# 发布准入门控：候选节点必须能经代理打开列出的每个服务。加严/放宽只改这里。
-SERVICE_CHECKS = {
-    "Google": "https://www.google.com/generate_204",
-}
 
 ALLOWED_TYPES = {"vmess", "vless", "trojan", "ss"}
 ALLOWED_NETWORKS = {"ws", "grpc", "tcp", "h2"}
@@ -865,23 +864,8 @@ def build_config(flat_nodes):
 
 
 # ---------------------------------------------------------------------------
-# 发布准入门控（CI runner 出口）
+# 解析门禁：坏节点隔离，不连坐好节点
 # ---------------------------------------------------------------------------
-
-
-def filter_nodes_by_service_results(nodes, delay_maps):
-    """只保留通过全部服务探测的节点；结果数量与配置不符即 fail-closed。"""
-    if len(delay_maps) != len(SERVICE_CHECKS):
-        return []
-    passed = {str(n.get("name")) for n in nodes}
-    for delays in delay_maps:
-        if not isinstance(delays, dict):
-            return []
-        passed.intersection_update(
-            str(name) for name, delay in delays.items()
-            if isinstance(delay, (int, float)) and delay > 0
-        )
-    return [n for n in nodes if str(n.get("name")) in passed]
 
 
 def prune_unparseable_nodes(nodes, mihomo_bin, workdir):
@@ -915,106 +899,6 @@ def prune_unparseable_nodes(nodes, mihomo_bin, workdir):
     return kept
 
 
-def probe_service_healthy_nodes(nodes):
-    """用本地 mihomo 实测每个候选节点能否打开全部必需服务。
-
-    这是 runner 出口的准入门控，不是中国侧可达性保证；终端本地 AUTO 才是
-    最终裁判。mihomo 启动/探测失败即抛错（fail-loud，stderr 直接可见）。
-    """
-    if not nodes:
-        return []
-    mihomo_bin = os.environ.get("MIHOMO_BIN") or shutil.which("mihomo")
-    if not mihomo_bin:
-        raise RuntimeError("Mihomo binary is required for the service quality gate")
-    controller = "http://127.0.0.1:19091"
-    with tempfile.TemporaryDirectory(prefix="fine-clash-probe-") as workdir:
-        nodes = prune_unparseable_nodes(nodes, mihomo_bin, workdir)
-        if not nodes:
-            return []
-        names = [str(n["name"]) for n in nodes]
-        cfg = {
-            "mixed-port": 17891,
-            "allow-lan": False,
-            "mode": "rule",
-            "log-level": "error",
-            "external-controller": "127.0.0.1:19091",
-            "proxies": nodes,
-            "proxy-groups": [{
-                "name": "PROBE",
-                "type": "url-test",
-                "proxies": names,
-                "url": "https://www.gstatic.com/generate_204",
-                "interval": 3600,
-                "timeout": 8000,
-                "lazy": True,
-            }],
-            "rules": ["MATCH,PROBE"],
-        }
-        cfg_path = Path(workdir) / "probe.yaml"
-        cfg_path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
-        err_path = Path(workdir) / "probe.err"
-        err_file = err_path.open("wb")
-        try:
-            proc = subprocess.Popen(
-                [mihomo_bin, "-d", workdir, "-f", str(cfg_path)],
-                stdout=err_file,
-                stderr=err_file,
-            )
-        finally:
-            err_file.close()
-        try:
-            ready = False
-            for _ in range(60):
-                if proc.poll() is not None:
-                    detail = err_path.read_text(encoding="utf-8", errors="replace").strip()[-800:]
-                    raise RuntimeError(
-                        "Mihomo exited before the local probe API became ready"
-                        + (f": {detail}" if detail else "")
-                    )
-                try:
-                    with urllib.request.urlopen(controller + "/version", timeout=1) as response:
-                        if response.status == 200:
-                            ready = True
-                            break
-                except Exception:
-                    time.sleep(0.5)
-            if not ready:
-                raise RuntimeError("Mihomo local probe API did not become ready within 30 seconds")
-
-            delay_maps = []
-            for service, target_url in SERVICE_CHECKS.items():
-                query = urllib.parse.urlencode({
-                    "url": target_url,
-                    "timeout": 8000,
-                    "expected": "200-399",
-                })
-                endpoint = controller + "/group/PROBE/delay?" + query
-                request = urllib.request.Request(endpoint, headers={"User-Agent": UA})
-                try:
-                    with urllib.request.urlopen(request, timeout=120) as response:
-                        payload = json.loads(response.read().decode("utf-8"))
-                except Exception as exc:
-                    raise RuntimeError(f"Service probe API failed for {service}: {exc}") from exc
-                if not isinstance(payload, dict):
-                    raise RuntimeError(f"Service probe returned an invalid result for {service}")
-                delay_maps.append(payload)
-                passed = sum(
-                    1 for value in payload.values()
-                    if isinstance(value, (int, float)) and value > 0
-                )
-                print(f"service gate [{service}]: {passed}/{len(nodes)} passed")
-            healthy = filter_nodes_by_service_results(nodes, delay_maps)
-            print(f"service gate: {len(healthy)}/{len(nodes)} admitted")
-            return healthy
-        finally:
-            proc.terminate()
-            try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
-
-
 # ---------------------------------------------------------------------------
 # 主流程
 # ---------------------------------------------------------------------------
@@ -1033,9 +917,9 @@ def main():
     # V2Ray 候选池并入唯一订阅：只读、fail-soft、不参与换源判定。
     # 节点进 Fine 全量组 + 交错进 AUTO 前部，由终端在中国侧 url-test 实测选活。
     flat = merge_v2_pool(flat, load_v2_pool())
-    # 只用 mihomo -t 隔离不可解析的坏节点，防止整批解析崩溃。
-    # 不再按瞬时探测 fail-closed 砍节点——那会把订阅塌缩成 1~2 个节点，
-    # 且 CI 在美区测不出中国侧可用性。活节点排序由中国侧 source_health 决定。
+    # 只用 mihomo -t 隔离不可解析的坏节点：解析是全有全无，坏节点会连坐。
+    # 发布侧不做瞬时可达性准入；活节点排序由中国侧 source_health 决定，
+    # 最终选优由终端 AUTO 在中国侧 url-test 完成。
     mihomo_bin = os.environ.get("MIHOMO_BIN") or shutil.which("mihomo")
     if mihomo_bin:
         with tempfile.TemporaryDirectory(prefix="fine-clash-prune-") as wd:

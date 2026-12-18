@@ -18,10 +18,6 @@ on:
         description: 'Force source discovery even when the pool looks healthy'
         type: boolean
         default: false
-      reason:
-        description: 'Trigger reason (e.g. router-no-node)'
-        type: string
-        default: ''
   schedule:
     - cron: '17 * * * *'
 

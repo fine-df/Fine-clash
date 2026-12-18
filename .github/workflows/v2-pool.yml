@@ -1,8 +1,8 @@
 name: V2Ray candidate pool
 
-# 独立候选池：拉 5 条 V2Ray 订阅 -> 解码去重限额 -> v2_pool.yaml。
-# 与主订阅 live_clash.yaml 完全隔离：build_final.py 不读取本文件，
-# 四端与对外唯一链接不受影响；路由器侧按需取用并在中国侧实测后决定是否并入。
+# V2Ray 候选池：拉 5 条 V2Ray 订阅 -> 解码去重限额 -> v2_pool.yaml。
+# build_final.py 的 main() 只读并入本文件，生成对外唯一 live_clash.yaml；
+# 中国侧可用性由终端 AUTO url-test 判定，本 workflow 不做可用性准入。
 
 on:
   workflow_dispatch:
@@ -39,7 +39,7 @@ jobs:
       - name: Validate
         run: |
           set -euo pipefail
-          python -c "import yaml,json; d=yaml.safe_load(open('v2_pool.yaml')); s=json.load(open('v2_pool_stats.json')); assert len(d['proxies'])>0; assert d['proxy-groups'][0]['name']=='V2-POOL'; assert s['pool']==len(d['proxies']); print('pool',s['pool'])"
+          python -c "import yaml,json; d=yaml.safe_load(open('v2_pool.yaml')); s=json.load(open('v2_pool_stats.json')); assert len(d['proxies'])>0; assert all(n['name'].startswith('V2-') for n in d['proxies']); assert s['pool']==len(d['proxies']); print('pool',s['pool'])"
 
       - name: Commit
         run: |

@@ -1,0 +1,51 @@
+name: V2Ray candidate pool
+
+# 独立候选池：拉 5 条 V2Ray 订阅 -> 解码去重限额 -> v2_pool.yaml。
+# 与主订阅 live_clash.yaml 完全隔离：build_final.py 不读取本文件，
+# 四端与对外唯一链接不受影响；路由器侧按需取用并在中国侧实测后决定是否并入。
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '47 * * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v2-pool
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Build V2Ray candidate pool
+        run: python v2_pool.py
+
+      - name: Validate
+        run: |
+          set -euo pipefail
+          python -c "import yaml,json; d=yaml.safe_load(open('v2_pool.yaml')); s=json.load(open('v2_pool_stats.json')); assert len(d['proxies'])>0; assert d['proxy-groups'][0]['name']=='V2-POOL'; assert s['pool']==len(d['proxies']); print('pool',s['pool'])"
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add v2_pool.yaml v2_pool_stats.json
+          if git diff --cached --quiet; then echo "no change"; exit 0; fi
+          git commit -m "chore: refresh V2Ray candidate pool [skip ci]"
+          git push

@@ -827,3 +827,70 @@ def test_relay_probe_failure_is_fail_soft(monkeypatch):
 
     monkeypatch.setattr(rw, "http", lambda *a, **k: (_ for _ in ()).throw(OSError("down")))
     assert rw.probe_live_nodes() == []
+
+
+# ---- V2Ray 候选池：隔离性 + 解码 + 去重 + 限额 ----
+def test_v2_pool_isolated_from_main_subscription():
+    """候选池文件绝不进 live_clash.yaml，主构建脚本不引用它。"""
+    src = Path(__file__).resolve().parents[1] / "build_final.py"
+    body = src.read_text(encoding="utf-8")
+    assert "v2_pool" not in body, "主订阅构建脚本不得引用候选池"
+    wf = (Path(__file__).resolve().parents[1] / ".github/workflows/update.yml").read_text(encoding="utf-8")
+    assert "v2_pool" not in wf, "主订阅 workflow 不得引用候选池"
+
+
+def test_v2_pool_decodes_all_formats_and_base64_block(monkeypatch):
+    """vmess/vless/trojan/ss + 整块base64 订阅都能解码。"""
+    import v2_pool as vp
+
+    import base64
+    vmess = base64.b64encode(json.dumps({"ps": "n", "add": "1.2.3.4", "port": "443",
+        "id": "uuid-1", "net": "ws", "host": "h.example", "path": "/p"}).encode()).decode()
+    lines = [
+        "vmess://" + vmess,
+        "vless://uuid-2@5.6.7.8:443?security=tls&sni=s.example&type=ws&path=%2Fv#V",
+        "trojan://pw@9.10.11.12:443?sni=t.example#T",
+        "ss://" + base64.b64encode(b"aes-256-gcm:pass@13.14.15.16:8388").decode() + "#S",
+    ]
+    block = base64.b64encode("\n".join(lines).encode()).decode()
+    monkeypatch.setattr(vp, "fetch_text", lambda url, **kw: block)
+    text = vp.fetch_text("https://example.invalid/x")
+    # fetch_text 的 base64 展开在真实实现里；这里直接验证逐行解码
+    decoded = [vp.decode_line(ln) for ln in lines]
+    assert all(decoded)
+    assert {n["type"] for n in decoded} == {"vmess", "vless", "trojan", "ss"}
+
+
+def test_v2_pool_fetch_expands_base64_block(monkeypatch):
+    """单行 base64 订阅须展开为多行链接。"""
+    import v2_pool as vp
+
+    import base64
+    raw = "\n".join("vless://u@%d.%d.%d.%d:443#n%d" % (i, i+1, i+2, i+3, i)
+                    for i in range(1, 12))
+    b64 = base64.b64encode(raw.encode()).decode()
+    class R:
+        def read(self): return b64.encode()
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+    monkeypatch.setattr(vp.urllib.request, "urlopen", lambda req, timeout=None: R())
+    assert vp.fetch_text("https://example.invalid/x").count("vless://") == 11
+
+
+def test_v2_pool_dedup_and_ip_cap(monkeypatch, tmp_path):
+    """严格键去重 + 同 IP 限额 + 总量上限。"""
+    import v2_pool as vp
+
+    import base64
+    def mkline(tag, ip, port):
+        v = {"ps": tag, "add": ip, "port": str(port), "id": "uuid-" + tag, "net": "tcp"}
+        return "vmess://" + base64.b64encode(json.dumps(v).encode()).decode()
+    # 同 server 不同 port/uuid 应保留到 per-ip cap；重复行应去掉
+    lines = [mkline("a", "1.2.3.4", 443), mkline("a", "1.2.3.4", 443),
+             mkline("b", "1.2.3.4", 444), mkline("c", "1.2.3.4", 445)]
+    monkeypatch.setattr(vp, "fetch_text", lambda url, **kw: "\n".join(lines))
+    monkeypatch.setattr(vp, "V2_SOURCES", [{"id": "Q1", "url": "x"}])
+    pool, stats = vp.build_pool(per_ip_cap=2, pool_cap=10)
+    assert stats["deduped"] == 3, "重复行须去掉"
+    assert stats["ip_limited"] >= 1, "同 IP 超限额须裁剪"
+    assert len(pool) <= 2

@@ -99,6 +99,10 @@ MIN_SOURCE_NODES = 5       # 源至少要产出这么多可解析节点
 MIN_LIVE_NODES = 3          # 实测活节点不足此数即视为"没节点"→换源
 SOURCE_HEALTH_FILE = Path(__file__).with_name("source_health.json")
 DISCOVERED_FILE = Path(__file__).with_name("discovered_sources.json")
+# V2Ray 独立候选池（v2_pool.py 产出）。只读并入，不参与源发现/健康判定。
+# 前缀 V2- 与现有 Fine 源隔离；读不到时 fail-soft 跳过，主订阅照常生成。
+V2_POOL_FILE = Path(__file__).with_name("v2_pool.yaml")
+V2_AUTO_QUOTA = 24          # 交错进入 AUTO 前 96 的 V2Ray 名额，不挤掉实测活节点
 MAX_DISCOVERED_SOURCES = 12
 # relay 每 2 分钟推一次快照；过期即视为无节点→换源，不让陈旧的"有节点"假象
 # 阻止补源。这是"当前没节点就换源"规则的时间基准。
@@ -725,6 +729,60 @@ def collect_flat(force_discover=False):
     return _interleave(priority_by_source) + _interleave(per_source)
 
 
+def load_v2_pool(path=None):
+    """读 v2_pool.yaml 候选节点，fail-soft：任何异常返回空列表。
+
+    V2Ray 节点只用 bf 的既有校验/清洗，不新增信任路径；文件不存在、格式错、
+    节点非法一律跳过，绝不阻断主订阅生成。
+    """
+    p = path or V2_POOL_FILE
+    try:
+        doc = yaml.safe_load(p.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"load_v2_pool: skipped ({type(exc).__name__})")
+        return []
+    raw = doc.get("proxies") if isinstance(doc, dict) else None
+    if not isinstance(raw, list):
+        print("load_v2_pool: skipped (no proxies list)")
+        return []
+    out, seen = [], set()
+    for n in raw:
+        if not isinstance(n, dict):
+            continue
+        name = str(n.get("name", ""))
+        if not name.startswith("V2-"):
+            continue
+        node = dict(n)
+        node["name"] = clean_name("V2-", node)
+        clean = sanitize_node(node)
+        if not clean:
+            continue
+        fp = fingerprint(clean)
+        if fp in seen:
+            continue
+        seen.add(fp)
+        out.append(clean)
+    print(f"load_v2_pool: {len(out)} candidate nodes")
+    return out
+
+
+def merge_v2_pool(flat, v2_nodes, quota=V2_AUTO_QUOTA):
+    """把 V2Ray 候选并入 flat：交错进 AUTO 前 quota 个名额，其余保留在全量池。
+
+    - 现有 Fine 节点顺序完全不变（priority 实测活节点仍排最前）。
+    - V2Ray 用 _interleave 均匀插入前部，不集中扎堆、不挤掉现有 96 名额。
+    - 终端 url-test 在中国侧实测这些节点，能开的才会被选中。
+    """
+    if not v2_nodes:
+        return flat
+    head = flat[:MAX_AUTOTEST_NODES]          # 现有 AUTO 候选
+    tail = flat[MAX_AUTOTEST_NODES:]
+    v2_head = v2_nodes[:quota]
+    v2_tail = v2_nodes[quota:]
+    merged_auto = _interleave([head, v2_head])  # 现有与 V2Ray 轮转
+    return merged_auto + tail + v2_tail
+
+
 # ---------------------------------------------------------------------------
 # 配置生成
 # ---------------------------------------------------------------------------
@@ -972,6 +1030,9 @@ def main():
         print("FATAL: no usable free nodes aggregated from any source; "
               "refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
+    # V2Ray 候选池并入唯一订阅：只读、fail-soft、不参与换源判定。
+    # 节点进 Fine 全量组 + 交错进 AUTO 前部，由终端在中国侧 url-test 实测选活。
+    flat = merge_v2_pool(flat, load_v2_pool())
     # 只用 mihomo -t 隔离不可解析的坏节点，防止整批解析崩溃。
     # 不再按瞬时探测 fail-closed 砍节点——那会把订阅塌缩成 1~2 个节点，
     # 且 CI 在美区测不出中国侧可用性。活节点排序由中国侧 source_health 决定。

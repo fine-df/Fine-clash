@@ -830,13 +830,16 @@ def test_relay_probe_failure_is_fail_soft(monkeypatch):
 
 
 # ---- V2Ray 候选池：隔离性 + 解码 + 去重 + 限额 ----
-def test_v2_pool_isolated_from_main_subscription():
-    """候选池文件绝不进 live_clash.yaml，主构建脚本不引用它。"""
-    src = Path(__file__).resolve().parents[1] / "build_final.py"
-    body = src.read_text(encoding="utf-8")
-    assert "v2_pool" not in body, "主订阅构建脚本不得引用候选池"
+def test_v2_pool_merged_only_in_main_not_collect_flat():
+    """V2Ray 只在 main 层并入；主源聚合逻辑 collect_flat 不受污染。"""
+    src = (Path(__file__).resolve().parents[1] / "build_final.py").read_text(encoding="utf-8")
+    # 合并调用只在 main()，不在 collect_flat 体内
+    collect_body = src[src.index("def collect_flat("):src.index("def load_v2_pool(")]
+    assert "merge_v2_pool" not in collect_body, "collect_flat 不得掺入 V2Ray 源"
+    assert "V2_POOL_FILE" in src and "merge_v2_pool" in src
+    # 独立 workflow 仍由 v2-pool.yml 产出候选池，不塞进主构建步骤
     wf = (Path(__file__).resolve().parents[1] / ".github/workflows/update.yml").read_text(encoding="utf-8")
-    assert "v2_pool" not in wf, "主订阅 workflow 不得引用候选池"
+    assert "v2_pool.py" not in wf
 
 
 def test_v2_pool_decodes_all_formats_and_base64_block(monkeypatch):
@@ -894,3 +897,46 @@ def test_v2_pool_dedup_and_ip_cap(monkeypatch, tmp_path):
     assert stats["deduped"] == 3, "重复行须去掉"
     assert stats["ip_limited"] >= 1, "同 IP 超限额须裁剪"
     assert len(pool) <= 2
+
+
+# ---- V2Ray 并入唯一订阅 ----
+def test_merge_v2_pool_keeps_fine_order_and_interleaves_v2():
+    """现有节点顺序完全不变；V2Ray 均匀进 AUTO 前部，不扎堆。"""
+    fine = [_node(f"Fine-{i}", f"f{i}.example") for i in range(50)]
+    v2 = [_node(f"V2-{i}", f"v{i}.example") for i in range(40)]
+    merged = bf.merge_v2_pool(fine, v2, quota=10)
+    names = [n["name"] for n in merged]
+    # 现有 Fine 节点相对顺序不变
+    fine_in_merged = [n for n in names if n.startswith("Fine-")]
+    assert fine_in_merged == [n["name"] for n in fine]
+    # 前部交错：首个 V2Ray 出现在 Fine-1 之后，不与 V2Ray 扎堆
+    assert names[0].startswith("Fine-") and names[1].startswith("V2-")
+    assert names[2].startswith("Fine-")
+    # 全部 V2Ray 都进配置（Fine 池不足 96 时尾部 V2 补充进 AUTO，属预期）
+    assert sum(1 for n in names if n.startswith("V2-")) == 40
+
+
+def test_merge_v2_pool_fail_soft_on_empty():
+    """候选池为空/读不到时原样返回，不影响主订阅。"""
+    fine = [_node(f"Fine-{i}", f"f{i}.example") for i in range(5)]
+    assert bf.merge_v2_pool(fine, []) == fine
+
+
+def test_load_v2_pool_reads_and_sanitizes(monkeypatch, tmp_path):
+    """v2_pool.yaml 只读并入：节点须 V2- 前缀且通过清洗。"""
+    import yaml as _y
+    good = _node("V2-good", "v.example")
+    bad = _node("V2-bad", "localhost")
+    foreign = _node("Fine-x", "f.example")
+    f = tmp_path / "v2_pool.yaml"
+    f.write_text(_y.safe_dump({"proxies": [good, bad, foreign]}), encoding="utf-8")
+    monkeypatch.setattr(bf, "V2_POOL_FILE", f)
+    loaded = bf.load_v2_pool()
+    assert all(n["name"].startswith("V2-") for n in loaded)
+    assert "V2-bad" not in [n["name"] for n in loaded]
+    assert "Fine-x" not in [n["name"] for n in loaded]
+
+
+def test_load_v2_pool_missing_file_is_empty(monkeypatch, tmp_path):
+    monkeypatch.setattr(bf, "V2_POOL_FILE", tmp_path / "none.yaml")
+    assert bf.load_v2_pool() == []

@@ -1,0 +1,2 @@
+# Shell 脚本必须 LF：Linux runner source 时 CRLF 会让函数名带 \r，命令返回 127。
+*.sh text eol=lf

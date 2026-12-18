@@ -856,3 +856,17 @@ def test_no_pc_relay_entrypoint():
     """PC 常驻自愈脚本违反红线，仓库不得重新引入。"""
     root = Path(__file__).resolve().parents[1]
     assert not (root / "relay_watch.py").exists()
+
+
+def test_shell_scripts_are_lf_only():
+    """CRLF 的 .sh 在 Linux runner source 后函数名带 \\r，CI 报 127。
+
+    Windows core.autocrlf=true 会把 LF  checkout 成 CRLF，故须 .gitattributes
+    锁 eol=lf；本测试在跨平台两端守住字节级 LF。
+    """
+    root = Path(__file__).resolve().parents[1]
+    assert (root / ".gitattributes").read_text(encoding="utf-8").find("*.sh text eol=lf") >= 0
+    scripts = [root / "_fine_sync.sh", root / "live_priority.sh"]
+    for script in scripts:
+        if script.exists():
+            assert b"\r" not in script.read_bytes(), f"CRLF in {script.name}"

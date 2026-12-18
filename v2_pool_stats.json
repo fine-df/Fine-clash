@@ -1,56 +1,56 @@
 {
-  "as_of": "2026-12-18T02:02:33.757402+00:00",
+  "as_of": "2026-12-18T08:52:03.617763+00:00",
   "sources": {
     "Q1": {
       "url": "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt",
-      "lines": 515,
-      "decoded": 428,
-      "valid": 422,
-      "unique": 238,
-      "kept": 234
+      "lines": 523,
+      "decoded": 426,
+      "valid": 421,
+      "unique": 237,
+      "kept": 233
     },
     "Q2": {
       "url": "https://raw.githubusercontent.com/free18/v2ray/refs/heads/main/v.txt",
-      "lines": 393,
-      "decoded": 384,
-      "valid": 384,
-      "unique": 375,
-      "kept": 370
+      "lines": 537,
+      "decoded": 515,
+      "valid": 515,
+      "unique": 473,
+      "kept": 469
     },
     "Q3": {
       "url": "https://tt.vg/freev2",
       "lines": 116,
       "decoded": 116,
       "valid": 116,
-      "unique": 51,
-      "kept": 50
+      "unique": 32,
+      "kept": 31
     },
     "Q4": {
       "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
       "lines": 20,
       "decoded": 20,
       "valid": 20,
-      "unique": 6,
-      "kept": 4
+      "unique": 1,
+      "kept": 1
     },
     "Q5": {
       "url": "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/all_configs.txt",
-      "lines": 13723,
-      "decoded": 13165,
-      "valid": 12856,
-      "unique": 9347,
-      "kept": 7717
+      "lines": 13845,
+      "decoded": 13315,
+      "valid": 12991,
+      "unique": 9431,
+      "kept": 7802
     }
   },
-  "raw_lines": 14767,
-  "decoded": 14113,
-  "valid": 13798,
-  "deduped": 10017,
-  "ip_limited": 1642,
+  "raw_lines": 15041,
+  "decoded": 14392,
+  "valid": 14063,
+  "deduped": 10174,
+  "ip_limited": 1638,
   "pool": 400,
   "overlap": {
-    "sum_source_unique": 10017,
-    "global_unique": 10017,
+    "sum_source_unique": 10174,
+    "global_unique": 10174,
     "duplicate_count": 0,
     "duplicate_pct": 0.0
   }

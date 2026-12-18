@@ -7,8 +7,9 @@
 - 组结构：Fine(select, AUTO+DIRECT+全量节点, 默认 AUTO) + AUTO(隐藏
   url-test, 上限 MAX_AUTOTEST_NODES —— Shadowrocket 蜂窝更新会因超大
   url-test 组挂起)。
-- 健康快照 source_health.json 仅由中国侧 china_health.py 写入，CI 只读；
-  缺失/过期/畸形一律视为未知，不作为正面证据。
+- 健康快照 source_health.json 仅由中国侧写入器（路由器 health_push.sh /
+  china_health.py）经 GitHub API 推送，CI 只读；缺失/过期/畸形一律视为
+  未知，不作为正面证据。
 - fail-closed：任何源失败、门控全灭、探测崩溃都拒绝覆盖现有订阅。
 - 免费源为唯一上游，禁止任何付费机场。
 
@@ -106,8 +107,8 @@ DISCOVERED_FILE = Path(__file__).with_name("discovered_sources.json")
 V2_POOL_FILE = Path(__file__).with_name("v2_pool.yaml")
 V2_AUTO_QUOTA = 24          # 交错进入 AUTO 前 96 的 V2Ray 名额，不挤掉实测活节点
 MAX_DISCOVERED_SOURCES = 12
-# relay 每 2 分钟推一次快照；过期即视为无节点→换源，不让陈旧的"有节点"假象
-# 阻止补源。这是"当前没节点就换源"规则的时间基准。
+# 路由器侧每 10 分钟推一次快照；TTL 10 分钟，过期即视为无节点→换源，
+# 不让陈旧"有节点"假象阻止补源。这是"当前没节点就换源"的时间基准。
 SOURCE_HEALTH_MAX_AGE_MINUTES = 10
 SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
 MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
@@ -289,6 +290,11 @@ def fingerprint(n):
     return "|".join(str(n.get(k, "")) for k in keys)
 
 
+def node_hash8(n):
+    """稳定 8 位指纹前缀；节点名后缀与快照均用它，跨端一致且碰撞可忽略。"""
+    return hashlib.md5(fingerprint(n).encode("utf-8", "replace")).hexdigest()[:8]
+
+
 def _nonempty_text(value):
     return isinstance(value, str) and bool(value.strip())
 
@@ -407,8 +413,7 @@ def clean_name(prefix, node):
     """纯 ASCII、稳定唯一的节点名（Shadowrocket 无法解析 emoji/CJK 名）。"""
     srv = re.sub(r"[^A-Za-z0-9]", "", str(node.get("server", "")))[:24]
     tag = str(node.get("type", "p"))[:6]
-    h = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()[:8]
-    return f"{prefix}{tag}-{srv}-{h}"
+    return f"{prefix}{tag}-{srv}-{node_hash8(node)}"
 
 
 def sanitize_node(node):
@@ -605,8 +610,9 @@ def priority_node_hashes():
         hashes = data.get("live_node_hashes")
         if not isinstance(hashes, list):
             raise ValueError("live_node_hashes must be a list")
-        return {v for v in hashes
-                if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{32}", v)}
+        # 8 位前缀为主（路由器可从节点名后缀直接提取）；兼容历史 32 位快照。
+        return {v[:8] for v in hashes
+                if isinstance(v, str) and re.fullmatch(r"[0-9a-f]{8}([0-9a-f]{24})?", v)}
     except Exception as exc:
         print(f"priority node hashes ignored: {exc}")
         return set()
@@ -622,13 +628,13 @@ def _source_counts(live_nodes, active_urls):
 
 
 def _live_hashes(live_nodes):
-    return sorted({hashlib.md5(fingerprint(n).encode("utf-8", "replace")).hexdigest()
-                   for n in live_nodes})
+    return sorted({node_hash8(n) for n in live_nodes})
 
 
 def write_health_snapshot(live_nodes, active_urls, measurement):
     """source_health.json 的唯一生产写入者：一次测量同时写下计数与指纹，
-    共用一个时间戳。CI（美区 runner）测不到中国侧可达性，禁止调用。"""
+    共用一个时间戳。中国侧路由器写入（china_health.py 或 health_push.sh），
+    CI（美区 runner）测不到中国侧可达性，禁止调用。"""
     data = {
         "measurement": measurement,
         "sources": _source_counts(live_nodes, active_urls),
@@ -696,8 +702,7 @@ def collect_flat(force_discover=False):
                 good_sources += 1
         source_priority, rest = [], []
         for node in nodes:
-            digest = hashlib.md5(fingerprint(node).encode("utf-8", "replace")).hexdigest()
-            (source_priority if digest in priority_hashes else rest).append(node)
+            (source_priority if node_hash8(node) in priority_hashes else rest).append(node)
         priority_by_source.append(_even_first(source_priority, SAMPLE_NODES_PER_TIER))
         per_source.append(_even_first(rest, SAMPLE_NODES_PER_TIER))
         print(f"collect_flat: {src['id']} -> added {len(nodes)} "

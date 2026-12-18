@@ -1,9 +1,11 @@
 """Fine-Clash 订阅管线测试。
 
-覆盖生成器（build_final.py）、中国侧写入器（china_health.py）、
-V2Ray 候选池（v2_pool.py）与订阅结构校验库（_fine_sync.sh）的契约。
+覆盖生成器（build_final.py）、中国侧写入器（路由器 health_push.sh /
+china_health.py）、V2Ray 候选池（v2_pool.py）与订阅结构校验库
+（_fine_sync.sh）的契约。
 """
 import hashlib
+import inspect
 import json
 import subprocess
 from datetime import datetime, timedelta, timezone
@@ -94,7 +96,7 @@ def test_priority_hashes_come_from_fresh_snapshot_only(tmp_path, monkeypatch):
         "sources": {"https://example.invalid/a.yaml": 2},
         "live_node_hashes": ["b" * 32, "bad"],  # 畸形项忽略
     }), encoding="utf-8")
-    assert bf.priority_node_hashes() == {"b" * 32}
+    assert bf.priority_node_hashes() == {"b" * 8}
 
 
 def test_health_has_one_writer_and_one_stamp(tmp_path, monkeypatch):
@@ -154,12 +156,48 @@ def test_health_rejects_stale_and_future_data(tmp_path, monkeypatch):
     assert bf.source_alive_counts(now=now) == {}
 
 
+def test_priority_accepts_8bit_prefix_and_truncates_32bit(tmp_path, monkeypatch):
+    """8 位前缀为主；历史 32 位快照截断兼容。路由器从节点名后缀即可产出。"""
+    health = tmp_path / "source_health.json"
+    monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
+    health.write_text(json.dumps({
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "sources": {"https://example.invalid/a.yaml": 2},
+        "live_node_hashes": ["abcd1234", "e" * 32, "short", "XYZ12345"],
+    }), encoding="utf-8")
+    assert bf.priority_node_hashes() == {"abcd1234", "e" * 8}
+
+
+def test_node_hash8_matches_clean_name_suffix():
+    """clean_name 未位必须是 node_hash8 —— 路由器靠节点名后缀提活节点指纹。"""
+    n = _node("whatever", "1.2.3.4")
+    clean = bf.sanitize_node(dict(n))
+    named = dict(clean)
+    named["name"] = bf.clean_name("SD-", clean)
+    assert named["name"].endswith("-" + bf.node_hash8(named))
+
+
 def test_ci_never_writes_health_snapshot():
     # 美区 runner 测不到中国侧可达性，禁止 CI 主流程引入任何健康写入。
     import inspect
     assert "write_health_snapshot" not in inspect.getsource(bf.main)
     assert not any(name.startswith("refresh_") and "health" in name
                    for name in vars(bf))
+
+
+def test_router_writer_is_health_snapshot_only():
+    """health_push.sh 只推 source_health.json（PUT contents API、[skip ci]），
+    绝不碰订阅本身或 PC 常驻。"""
+    root = Path(__file__).resolve().parents[1]
+    script = root / "health_push.sh"
+    assert script.is_file(), "路由器健康写入脚本必须存在"
+    src = script.read_text(encoding="utf-8")
+    assert "source_health.json" in src
+    assert "-X PUT" in src and "[skip ci]" in src
+    assert "/group/AUTO/delay" in src
+    # 不得写订阅、不得触发 CI 重建（无 workflow_dispatch、无 live_clash.yaml 推送）
+    assert "live_clash.yaml" not in src
+    assert "workflow_dispatch" not in src
 
 
 def test_china_health_script_is_the_single_writer():
@@ -174,7 +212,7 @@ def test_collect_flat_puts_live_snapshot_nodes_first(monkeypatch):
     _no_health(monkeypatch)
     raw = [_node(l, f"{l}.example") for l in "abc"]
     clean = bf.sanitize_node(dict(raw[2]))
-    digest = hashlib.md5(bf.fingerprint(clean).encode("utf-8", "replace")).hexdigest()
+    digest = bf.node_hash8(clean)
     monkeypatch.setattr(bf, "SOURCES", [
         {"id": "x", "url": "https://example.invalid/x.yaml", "prefix": "X-", "take": 10}])
     monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: {"proxies": raw})
@@ -190,8 +228,7 @@ def test_collect_flat_priority_interleaved_across_sources(monkeypatch):
     _no_health(monkeypatch)
     au = [_node(f"au{i}", f"au{i}.example") for i in range(20)]
     sd = [_node(f"sd{i}", f"sd{i}.example") for i in range(6)]
-    live = {hashlib.md5(bf.fingerprint(bf.sanitize_node(dict(n))).encode("utf-8", "replace")).hexdigest()
-            for n in au + sd}
+    live = {bf.node_hash8(bf.sanitize_node(dict(n))) for n in au + sd}
     monkeypatch.setattr(bf, "SOURCES", [
         {"id": "au", "url": "https://example.invalid/au.yaml", "prefix": "AU-", "take": 50},
         {"id": "sd", "url": "https://example.invalid/sd.yaml", "prefix": "SD-", "take": 50},
@@ -219,8 +256,7 @@ def test_collect_flat_keeps_full_pool_with_tail_live_nodes(monkeypatch):
         srcs.append({"id": sid, "url": url, "prefix": sid.upper() + "-", "take": size})
         nodes = [_node(f"{sid}-{i}", f"{sid}-{i}.example") for i in range(size)]
         for idx in live_index[sid]:
-            h = hashlib.md5(bf.fingerprint(bf.sanitize_node(dict(nodes[idx]))).encode("utf-8", "replace")).hexdigest()
-            live.add(h)
+            live.add(bf.node_hash8(bf.sanitize_node(dict(nodes[idx]))))
         nodes_by_url[url] = {"proxies": nodes}
     monkeypatch.setattr(bf, "SOURCES", srcs)
     monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: nodes_by_url.get(url))
@@ -273,7 +309,7 @@ def test_collect_flat_skips_discovery_when_pool_healthy(monkeypatch, tmp_path):
              "prefix": f"S{i}-", "take": 10} for i in range(3)]
     monkeypatch.setattr(bf, "SOURCES", srcs)
     health = tmp_path / "source_health.json"
-    live_hashes = ["%032d" % i for i in range(bf.MIN_LIVE_NODES)]
+    live_hashes = ["%08d" % i for i in range(bf.MIN_LIVE_NODES)]
     health.write_text(json.dumps({
         "as_of": datetime.now(timezone.utc).isoformat(),
         "measurement": "test fixture",
@@ -705,7 +741,7 @@ def test_collect_flat_discovers_when_live_below_threshold(monkeypatch, tmp_path)
         "as_of": datetime.now(timezone.utc).isoformat(),
         "measurement": "test fixture",
         "sources": {s["url"]: bf.MIN_SOURCE_NODES for s in srcs},
-        "live_node_hashes": ["%032d" % i for i in range(bf.MIN_LIVE_NODES - 1)],
+        "live_node_hashes": ["%08d" % i for i in range(bf.MIN_LIVE_NODES - 1)],
     }), encoding="utf-8")
     monkeypatch.setattr(bf, "SOURCE_HEALTH_FILE", health)
     monkeypatch.setattr(bf, "fetch_yaml", lambda url, **kw: {
@@ -866,7 +902,23 @@ def test_shell_scripts_are_lf_only():
     """
     root = Path(__file__).resolve().parents[1]
     assert (root / ".gitattributes").read_text(encoding="utf-8").find("*.sh text eol=lf") >= 0
-    scripts = [root / "_fine_sync.sh", root / "live_priority.sh"]
+    scripts = [root / "_fine_sync.sh", root / "live_priority.sh", root / "health_push.sh"]
     for script in scripts:
         if script.exists():
             assert b"\r" not in script.read_bytes(), f"CRLF in {script.name}"
+
+
+def test_health_writer_is_router_only_and_non_recursive():
+    """唯一健康写入者在路由器：从 mihomo delay 提 hash、[skip ci] 推送，
+    PC 侧无常驻写入者；云端 build_final 只读、不写、不调 GitHub API。"""
+    root = Path(__file__).resolve().parents[1]
+    hp = (root / "health_push.sh").read_text(encoding="utf-8")
+    assert "group/AUTO/delay" in hp           # 数据源是路由器 mihomo 实测
+    assert "live_node_hashes" in hp           # 写的是指纹快照
+    assert "[skip ci]" in hp                  # 避免 push 触发 CI 循环
+    assert "api.github.com" in hp             # 直推 GitHub
+    assert ".gh_token" in hp                  # token 在路由器本地，非 PC
+    assert not (root / "relay_watch.py").exists()
+    # 云端只读：主构建不写快照；源发现用的 GitHub search API 与写入无关。
+    main_src = inspect.getsource(bf.main)
+    assert "write_health_snapshot" not in main_src

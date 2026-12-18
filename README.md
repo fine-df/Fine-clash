@@ -18,8 +18,11 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 - `v2_pool.py` + `.github/workflows/v2-pool.yml` — 5 条 V2Ray 订阅的格式
   转换 / 严格去重 / 同 IP 限额，产出 `v2_pool.yaml`；由 `build_final.py`
   只读并入 AUTO 前部与 Fine 全量池，仍是同一条唯一链接。
-- `china_health.py` — 中国侧健康快照 `source_health.json` 的唯一写入者：
-  经路由器 mihomo API 实测全池节点能否打开 Google。CI 只读不写。
+- `health_push.sh` — 中国侧健康快照 `source_health.json` 的写入者，
+  部署在路由器本地（PC 零常驻程序）：经 mihomo API 实测 AUTO 组节点，
+  从节点名后缀取 8 位指纹，经 GitHub API 推送（commit 带 `[skip ci]`）。
+- `china_health.py` — 等价的 Python 写入器（需能访问路由器 controller 的
+  机器手动运行）；CI 只读不写。
 - `_fine_sync.sh` — 订阅结构契约校验库（`check_groups` / `vercmp`），供 CI
   与测试使用。路由器侧同步由 ShellCrash 官方 `task.sh 104` 与
   `zip_update.sh` 负责。
@@ -54,7 +57,7 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 不做瞬时可达性准入 —— runner 在美区测不出中国侧可用性，按瞬时结果砍节点
 会把订阅塌缩成个位数。
 
-中国侧真实可达性由 `china_health.py` 用同一目标实测写入快照：
+中国侧真实可达性由路由器 `health_push.sh` 用同一目标实测写入快照：
 - 快照 TTL 10 分钟；缺失 / 过期 / 畸形一律视为未知，不作正面证据。
 - 实测 0 活的源整源排除；实测活节点不足 3 个即触发补源
   （GitHub / GitLab / Gitee / Codeberg）。

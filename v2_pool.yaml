@@ -3538,5 +3538,5 @@ proxy-groups:
   interval: 300
   tolerance: 100
 v2-pool-meta:
-  as_of: '2026-12-18T01:54:29.356698+00:00'
+  as_of: '2026-12-18T02:01:35.132677+00:00'
   note: candidate pool only; not merged into live_clash.yaml; china-side probe required

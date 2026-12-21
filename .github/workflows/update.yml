@@ -157,7 +157,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release_tag=$release_tag" >> "$GITHUB_OUTPUT"
 
-      - name: Purge and verify stable subscription URL
+      - name: Verify published subscription
         if: ${{ github.ref == 'refs/heads/main' && success() && steps.publish.outputs.release_tag != '' }}
         env:
           EXPECTED_VERSION: ${{ steps.publish.outputs.version }}
@@ -170,19 +170,28 @@ jobs:
           purge_url='https://purge.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
           echo "Expected version: ${EXPECTED_VERSION} (tag ${RELEASE_TAG})"
 
-          for attempt in $(seq 1 10); do
-            raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
+          # 硬闸：raw 是发布真源，必须等于期望版本；不等说明 publish 未生效。
+          raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p')"
+          echo "raw=$raw_version expected=$EXPECTED_VERSION"
+          if [ "$raw_version" != "$EXPECTED_VERSION" ]; then
+            echo "Raw source does not serve the expected version; publication failed."
+            exit 1
+          fi
+
+          # 软观测：jsdelivr @1/@tag 是异步传播，purge 常被限流、新 tag 索引有延迟，
+          # 均非发布失败。终端 @1 最终一致，路由器另有 codeload 无缓存通道兜底。
+          # 故 CDN 滞后只告警，不作为发布成功与否的判据。
+          for attempt in $(seq 1 5); do
             stable_version="$(curl -fsSL --max-time 25 "$stable_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
             exact_version="$(curl -fsSL --max-time 25 "$exact_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
-            echo "attempt=$attempt raw=$raw_version stable=$stable_version exact=$exact_version expected=${EXPECTED_VERSION}"
-            if [ "$raw_version" = "$EXPECTED_VERSION" ] && [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ]; then
-              echo "Stable URL and exact SemVer release both serve the expected version."
+            echo "attempt=$attempt stable=$stable_version exact=$exact_version expected=$EXPECTED_VERSION"
+            if [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ]; then
+              echo "CDN warm: both @1 and @${RELEASE_TAG} serve the expected version."
               exit 0
             fi
-            if [ "$attempt" -lt 10 ]; then
+            if [ "$attempt" -lt 5 ]; then
               curl -fsSL --max-time 25 "$purge_url" || true
               sleep 15
             fi
           done
-          echo "CDN verification failed; refusing to report a successful publication."
-          exit 1
+          echo "WARN: CDN still stale; raw source is correct and routers use the no-cache codeload channel."

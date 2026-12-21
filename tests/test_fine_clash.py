@@ -888,6 +888,20 @@ def test_no_publish_side_service_gate():
     assert "SERVICE_CHECKS" not in src
 
 
+def test_cdn_verification_is_raw_hard_gate_cdn_soft_observation():
+    """发布验证闸：raw 是硬闸（真源证据），CDN @1/@tag 异步传播只告警。
+
+    曾因把 jsdelivr 缓存滞后（purge 限流 + 新 tag 索引延迟）当成发布失败，
+    导致 CI 全红、订阅停更。CDN 传播不可由 CI 控制，不得作为发布判据。
+    """
+    root = Path(__file__).resolve().parents[1]
+    wf = (root / ".github/workflows/update.yml").read_text(encoding="utf-8")
+    assert "if [ \"$raw_version\" != \"$EXPECTED_VERSION\" ]" in wf  # raw 硬闸
+    assert "publication failed" in wf
+    assert "WARN: CDN still stale" in wf                            # CDN 软观测
+    assert "CDN verification failed; refusing" not in wf            # 旧硬失败已移除
+
+
 def test_no_pc_relay_entrypoint():
     """PC 常驻自愈脚本违反红线，仓库不得重新引入。"""
     root = Path(__file__).resolve().parents[1]

@@ -1,56 +1,56 @@
 {
-  "as_of": "2026-12-19T17:56:33.744893+00:00",
+  "as_of": "2026-12-23T06:36:40.389730+00:00",
   "sources": {
     "Q1": {
       "url": "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt",
-      "lines": 501,
-      "decoded": 437,
-      "valid": 436,
-      "unique": 213,
-      "kept": 210
+      "lines": 563,
+      "decoded": 430,
+      "valid": 428,
+      "unique": 248,
+      "kept": 244
     },
     "Q2": {
       "url": "https://raw.githubusercontent.com/free18/v2ray/refs/heads/main/v.txt",
-      "lines": 425,
-      "decoded": 416,
-      "valid": 416,
-      "unique": 356,
-      "kept": 350
+      "lines": 4,
+      "decoded": 4,
+      "valid": 4,
+      "unique": 4,
+      "kept": 4
     },
     "Q3": {
       "url": "https://tt.vg/freev2",
-      "lines": 223,
-      "decoded": 223,
-      "valid": 223,
-      "unique": 73,
-      "kept": 71
+      "lines": 14,
+      "decoded": 14,
+      "valid": 14,
+      "unique": 13,
+      "kept": 13
     },
     "Q4": {
       "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-      "lines": 20,
-      "decoded": 20,
-      "valid": 20,
-      "unique": 1,
-      "kept": 1
+      "lines": 7,
+      "decoded": 7,
+      "valid": 7,
+      "unique": 6,
+      "kept": 6
     },
     "Q5": {
       "url": "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/all_configs.txt",
-      "lines": 14387,
-      "decoded": 13892,
-      "valid": 13573,
-      "unique": 9884,
-      "kept": 8271
+      "lines": 14946,
+      "decoded": 14531,
+      "valid": 14301,
+      "unique": 10554,
+      "kept": 8948
     }
   },
-  "raw_lines": 15556,
-  "decoded": 14988,
-  "valid": 14668,
-  "deduped": 10527,
-  "ip_limited": 1624,
+  "raw_lines": 15534,
+  "decoded": 14986,
+  "valid": 14754,
+  "deduped": 10825,
+  "ip_limited": 1610,
   "pool": 400,
   "overlap": {
-    "sum_source_unique": 10527,
-    "global_unique": 10527,
+    "sum_source_unique": 10825,
+    "global_unique": 10825,
     "duplicate_count": 0,
     "duplicate_pct": 0.0
   }

@@ -2,12 +2,7 @@
   "measurement": "China-side router AUTO-group mihomo delay (google generate_204)",
   "sources": {},
   "live_node_hashes": [
-    "4048cbad",
-    "40ff31b5",
-    "500a67e8",
-    "a907c45a",
-    "c3c3b100",
-    "e69a42e0"
+    "c3c3b100"
   ],
-  "as_of": "2026-12-24T10:15:04Z"
+  "as_of": "2026-12-24T11:15:04Z"
 }

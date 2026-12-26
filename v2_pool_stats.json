@@ -1,21 +1,23 @@
 {
-  "as_of": "2026-12-26T09:07:49.652562+00:00",
+  "as_of": "2026-12-26T15:56:07.377624+00:00",
   "sources": {
     "Q1": {
       "url": "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt",
-      "lines": 525,
-      "decoded": 421,
-      "valid": 419,
-      "unique": 232,
-      "kept": 229
+      "error": "HTTP Error 503: Backend.max_conn reached",
+      "lines": 0,
+      "decoded": 0,
+      "valid": 0,
+      "unique": 0,
+      "kept": 0
     },
     "Q2": {
       "url": "https://raw.githubusercontent.com/free18/v2ray/refs/heads/main/v.txt",
-      "lines": 4,
-      "decoded": 4,
-      "valid": 4,
-      "unique": 4,
-      "kept": 4
+      "error": "HTTP Error 503: Backend.max_conn reached",
+      "lines": 0,
+      "decoded": 0,
+      "valid": 0,
+      "unique": 0,
+      "kept": 0
     },
     "Q3": {
       "url": "https://tt.vg/freev2",
@@ -27,30 +29,31 @@
     },
     "Q4": {
       "url": "https://raw.githubusercontent.com/Pawdroid/Free-servers/main/sub",
-      "lines": 20,
-      "decoded": 20,
-      "valid": 19,
-      "unique": 13,
-      "kept": 13
+      "error": "HTTP Error 503: Backend.max_conn reached",
+      "lines": 0,
+      "decoded": 0,
+      "valid": 0,
+      "unique": 0,
+      "kept": 0
     },
     "Q5": {
       "url": "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/main/all_configs.txt",
-      "lines": 9364,
-      "decoded": 8813,
-      "valid": 8628,
-      "unique": 6188,
-      "kept": 5788
+      "lines": 9427,
+      "decoded": 8876,
+      "valid": 8691,
+      "unique": 6480,
+      "kept": 6076
     }
   },
-  "raw_lines": 9931,
-  "decoded": 9276,
-  "valid": 9088,
-  "deduped": 6455,
-  "ip_limited": 403,
+  "raw_lines": 9445,
+  "decoded": 8894,
+  "valid": 8709,
+  "deduped": 6498,
+  "ip_limited": 404,
   "pool": 400,
   "overlap": {
-    "sum_source_unique": 6455,
-    "global_unique": 6455,
+    "sum_source_unique": 6498,
+    "global_unique": 6498,
     "duplicate_count": 0,
     "duplicate_pct": 0.0
   }

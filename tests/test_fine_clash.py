@@ -73,21 +73,23 @@ def test_auto_group_is_capped_for_shadowrocket_cellular():
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
 
 
-def test_ios_subset_caps_total_nodes_and_keeps_health_order():
-    # Shadowrocket 在数千节点时更新卡死；iOS 轻量订阅只取健康优先序前 680 个。
-    nodes = [_node(f"n{i}", f"10.0.0.{i}") for i in range(bf.IOS_MAX_NODES + 120)]
-    subset = bf.ios_subset(nodes)
-    assert subset == nodes[:bf.IOS_MAX_NODES]
-    cfg = bf.build_config(subset)
-    names = [n["name"] for n in subset]
+def test_single_subscription_caps_total_nodes_and_keeps_health_order():
+    # 严格单链接四端共用：唯一订阅按健康优先序最多保留 MAX_TOTAL_NODES 个节点，
+    # 防止 Shadowrocket（iOS 最短板）在数千节点时更新卡在“更新中”。
+    nodes = [_node(f"n{i}", f"10.0.0.{i}") for i in range(bf.MAX_TOTAL_NODES + 120)]
+    kept = bf.limit_total_nodes(nodes)
+    assert kept == nodes[:bf.MAX_TOTAL_NODES]
+    cfg = bf.build_config(kept)
+    names = [n["name"] for n in kept]
     groups = {g["name"]: g for g in cfg["proxy-groups"]}
-    assert len(cfg["proxies"]) == bf.IOS_MAX_NODES
+    assert len(cfg["proxies"]) == bf.MAX_TOTAL_NODES
     assert groups["Fine"]["proxies"] == ["AUTO", "DIRECT"] + names
     assert groups["AUTO"]["proxies"] == names[:bf.MAX_AUTOTEST_NODES]
-    # 小池不补空位、不报错；全量入参不被原地修改。
+    # 小池不补空位、不报错；入参不被原地修改；不存在第二个订阅产物。
     small = nodes[:10]
-    assert bf.ios_subset(small) == small
-    assert len(nodes) == bf.IOS_MAX_NODES + 120
+    assert bf.limit_total_nodes(small) == small
+    assert len(nodes) == bf.MAX_TOTAL_NODES + 120
+    assert not hasattr(bf, "OUT_IOS")
 
 
 def test_fine_defaults_to_auto():

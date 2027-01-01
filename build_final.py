@@ -7,6 +7,9 @@
 - 组结构：Fine(select, AUTO+DIRECT+全量节点, 默认 AUTO) + AUTO(隐藏
   url-test, 上限 MAX_AUTOTEST_NODES —— Shadowrocket 蜂窝更新会因超大
   url-test 组挂起)。
+- 单链接四端共用：只发布唯一订阅 live_clash.yaml；代理总数硬上限
+  MAX_TOTAL_NODES（数千节点时 Shadowrocket 更新卡在“更新中”，680 为
+  2026-11-25 实测正常规模）。PC / 路由器与 iOS 用同一条链接、同一份内容。
 - 健康快照 source_health.json 仅由中国侧写入器（路由器 health_push.sh /
   china_health.py）经 GitHub API 推送，CI 只读；缺失/过期/畸形一律视为
   未知，不作为正面证据。
@@ -39,7 +42,6 @@ from pathlib import Path
 import yaml
 
 OUT = Path("live_clash.yaml")
-OUT_IOS = Path("live_clash_ios.yaml")
 UA = "Fine-clash-builder/1.0 (+https://github.com/fine-df/Fine-clash)"
 
 # ---------------------------------------------------------------------------
@@ -113,10 +115,12 @@ MAX_DISCOVERED_SOURCES = 12
 SOURCE_HEALTH_MAX_AGE_MINUTES = 10
 SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
 MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
-# iOS 轻量订阅的代理总数上限。2026-11-25 实测 681 节点时 Shadowrocket 更新正常，
-# 之后节点膨胀到数千即在蜂窝/WiFi 双双卡在“更新中”；留 1 个余量，其余结构与
-# 主订阅完全一致。PC / 路由器的全量订阅 live_clash.yaml 不受此上限影响。
-IOS_MAX_NODES = 680
+# 唯一订阅的代理总数硬上限（四端共用，iOS 为最短板）。
+# 2026-11-25 实测 681 节点时 Shadowrocket 蜂窝 / WiFi 更新正常；之后膨胀到
+# 数千节点即卡在“更新中”。取 680 留余量；不设第二个订阅地址，PC / 路由器
+# 与 iOS 读同一份 live_clash.yaml。健康优先序前 MAX_TOTAL_NODES 个进入订阅，
+# AUTO 仍取前 MAX_AUTOTEST_NODES 个。
+MAX_TOTAL_NODES = 680
 # AUTO url-test 探测目标。发布侧不做瞬时可达性准入：CI 在美区测不出
 # 中国侧可用性，按瞬时结果砍节点会把订阅塌缩成个位数。
 HEALTH_URL = "https://www.google.com/generate_204"
@@ -821,8 +825,8 @@ def build_proxy_groups(flat_names):
     ]
 
 
-def ios_subset(flat_nodes, limit=IOS_MAX_NODES):
-    """iOS 轻量订阅的节点子集：按健康优先序取前 limit 个，AUTO 仍取前 96。"""
+def limit_total_nodes(flat_nodes, limit=MAX_TOTAL_NODES):
+    """唯一订阅的节点上限：按健康优先序取前 limit 个（不原地修改入参）。"""
     return list(flat_nodes[:limit])
 
 
@@ -942,32 +946,25 @@ def main():
     if not flat:
         print("FATAL: no parseable nodes; refusing to overwrite live_clash.yaml.")
         raise SystemExit(1)
+    flat = limit_total_nodes(flat)
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)
-    ios_nodes = ios_subset(flat)
-    if len(ios_nodes) == len(flat):
-        ios_dumped = dumped
-    else:
-        ios_dumped = yaml.safe_dump(build_config(ios_nodes), allow_unicode=True,
-                                    sort_keys=False, default_flow_style=False)
     now_version = int(datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
     previous_version = 0
-    for path in (OUT, OUT_IOS):
-        if path.is_file():
-            m = re.match(r"^#.*?fine-clash-version:(\d+).*?\n",
-                         path.read_text(encoding="utf-8"))
-            if m:
-                previous_version = max(previous_version, int(m.group(1)))
+    if OUT.is_file():
+        m = re.match(r"^#.*?fine-clash-version:(\d+).*?\n",
+                     OUT.read_text(encoding="utf-8"))
+        if m:
+            previous_version = int(m.group(1))
     version = str(max(now_version, previous_version + 1))
     header = (f"# fine-clash-unified-v4 | fine-clash-version:{version} | "
               f"Fine=free-live-pool | CN->DIRECT | MATCH->Fine | "
               f"schedule-refresh:true | client-urltest:true\n")
     atomic_write_text(OUT, header + dumped)
-    atomic_write_text(OUT_IOS, header + ios_dumped)
     save_discovered_sources(_LAST_DISCOVERED)
     print(f"written {OUT}: flat={len(config['proxies'])} nodes; "
-          f"rules={len(config['rules'])}; {OUT_IOS}: {len(ios_nodes)} nodes")
+          f"rules={len(config['rules'])}; capped_by={MAX_TOTAL_NODES}")
 
 
 if __name__ == "__main__":

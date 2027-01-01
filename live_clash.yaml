@@ -1,4 +1,4 @@
-# fine-clash-unified-v4 | fine-clash-version:20270101025143 | Fine=free-live-pool | CN->DIRECT | MATCH->Fine | schedule-refresh:true | client-urltest:true
+# fine-clash-unified-v4 | fine-clash-version:20270101030705 | Fine=free-live-pool | CN->DIRECT | MATCH->Fine | schedule-refresh:true | client-urltest:true
 mixed-port: 7890
 allow-lan: true
 bind-address: '*'
@@ -334,20 +334,11 @@ proxies:
   tls: true
   sni: xmfhlpy.com
   servername: xmfhlpy.com
-- name: DS12-vless-104183586-ec17e498
-  server: 104.18.35.86
-  port: 2083
-  udp: true
-  type: vless
-  uuid: a1de0630-5786-48a0-84f6-dc6f2de10d6d
-  tls: true
-  servername: vlsovip.1d.mom
-  skip-cert-verify: true
-  network: ws
-  ws-opts:
-    path: /fp=unsafe
-    headers:
-      Host: vlsovip.1d.mom
+- name: DS12-trojan-uk03allhubbinfo-76e158cc
+  type: trojan
+  server: uk-03.allhubb.info
+  port: 8443
+  password: 1ce1df7962f71c6f
 - type: vless
   name: V2-vless-43170895-d2f56c60
   server: 43.170.8.95
@@ -361,7 +352,31 @@ proxies:
   tls: true
   sni: jp3.yohototo.top
   servername: jp3.yohototo.top
-- name: DS13-vless-188164248110-4156907d
+- name: DS13-vless-104183586-ec17e498
+  server: 104.18.35.86
+  port: 2083
+  udp: true
+  type: vless
+  uuid: a1de0630-5786-48a0-84f6-dc6f2de10d6d
+  tls: true
+  servername: vlsovip.1d.mom
+  skip-cert-verify: true
+  network: ws
+  ws-opts:
+    path: /fp=unsafe
+    headers:
+      Host: vlsovip.1d.mom
+- type: vmess
+  name: V2-vmess-15124421360-61b1dfb6
+  server: 151.244.213.60
+  port: 11371
+  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
+  alterId: 0
+  cipher: auto
+  tls: true
+  sni: xmfhlpy.com
+  servername: xmfhlpy.com
+- name: DS14-vless-188164248110-4156907d
   network: ws
   port: 443
   server: 188.164.248.110
@@ -376,26 +391,6 @@ proxies:
     headers:
       Host: imanvipreserved.pages.dev
     path: /
-- type: vmess
-  name: V2-vmess-15124421360-61b1dfb6
-  server: 151.244.213.60
-  port: 11371
-  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
-  alterId: 0
-  cipher: auto
-  tls: true
-  sni: xmfhlpy.com
-  servername: xmfhlpy.com
-- name: DS14-vless-8220219254-163c5486
-  network: ws
-  port: 443
-  server: 8.220.219.254
-  tls: false
-  type: vless
-  udp: true
-  uuid: dc764d09-375d-4697-99cf-ffe6b3b01f96
-  ws-opts:
-    path: /ws
 - type: vmess
   name: V2-vmess-15124421342-df5d993c
   server: 151.244.213.42
@@ -610,7 +605,13 @@ proxies:
   sni: www.biliimg.com
   skip-cert-verify: true
   udp: true
-- name: DS12-vless-saassinfan-b4a17954
+- name: DS12-ss-10318615470-9934fcc6
+  type: ss
+  server: 103.186.154.70
+  port: 38388
+  cipher: aes-256-cfb
+  password: Xn8jKdmDM00IeO%#$#fJAMtsEAEUOpH/YWYtYqDFnT0SV
+- name: DS13-vless-saassinfan-b4a17954
   server: saas.sin.fan
   port: 443
   udp: true
@@ -625,7 +626,7 @@ proxies:
     headers:
       Host: 747c4c2c.vwcc.ccwu.cc
 - flow: xtls-rprx-vision
-  name: DS13-vless-14431179112-28f3644b
+  name: DS14-vless-14431179112-28f3644b
   port: 2053
   reality-opts:
     public-key: f3Ooz7Yxw4QqQNxddxYG0zOewK8zullgKVTBZxR1a0Y
@@ -635,19 +636,6 @@ proxies:
   type: vless
   udp: true
   uuid: 3be8be9d-5afc-481b-966f-ab683914ce59
-- name: DS14-vless-10321244171-de1e8f0a
-  network: ws
-  port: 8443
-  server: 103.21.244.171
-  servername: la.510330.xyz
-  tls: true
-  type: vless
-  udp: true
-  uuid: 4bd2c22f-2efe-44ac-98b8-7e9ff7ba83b7
-  ws-opts:
-    headers:
-      Host: la.510330.xyz
-    path: /la51666
 - flow: xtls-rprx-vision
   name: AU-vless-1551171417-14cdcd9f
   port: 52014
@@ -816,7 +804,13 @@ proxies:
     public-key: 9e1s10bsHZ6Vj7yNyMOvwi0M-94A8REhBIOke_zJFRY
   servername: 55661dt.nl9.hopnode.icu
   udp: true
-- name: DS12-vless-19122339205-123a09aa
+- name: DS12-ss-6210020548-e0de9f09
+  type: ss
+  server: 62.100.205.48
+  port: 989
+  cipher: aes-256-cfb
+  password: f8f7aCzcPKbsF8p3
+- name: DS13-vless-19122339205-123a09aa
   server: 191.223.39.205
   port: 443
   udp: true
@@ -827,7 +821,7 @@ proxies:
   servername: www.17173.com
   reality-opts:
     public-key: pXPZwv2ozs6qlhDc_yQ6cQRHnSLEitYW999qyD3-qHM
-- name: DS13-vless-10412916525-e1acabce
+- name: DS14-vless-10412916525-e1acabce
   network: ws
   port: 2052
   server: 104.129.165.25
@@ -840,23 +834,6 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.0; WOW64) AppleWebKit/537.36 (KHTML, like
         Gecko) Chrome/46.0.2490.80 Safari/537.36
     path: /stream/PANEL_ZEUS/2be88f1accda?TELEGRAM--B2Hub-B2Hub-B2Hub-B2Hub-B2Hub-B2Hub-B2Hub-B2Hub-B2Hub-B2Hub--TELEGRAM
-- alpn:
-  - http/1.1
-  name: DS14-vless-188114961-38ca4e9e
-  network: ws
-  port: 443
-  server: 188.114.96.1
-  servername: cdn-waw.edgeptr.org
-  tls: true
-  type: vless
-  udp: true
-  uuid: 55240d8d-5891-4d84-882d-394e14b51b85
-  ws-opts:
-    headers:
-      Host: cdn-waw.edgeptr.org
-      User-Agent: Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/50.0.2661.102 Safari/537.36
-    path: /
 - flow: xtls-rprx-vision
   name: AU-vless-791105318-da682e13
   port: 52014
@@ -1047,7 +1024,13 @@ proxies:
   skip-cert-verify: false
   reality-opts:
     public-key: U7ImjCYEBT1tWOuNwz06qezlLVXsXDkcwVUKfIwV6BM
-- name: DS12-vless-newszoomus-5293981d
+- name: DS12-ss-103186154230-89ebe258
+  type: ss
+  server: 103.186.154.230
+  port: 38388
+  cipher: aes-256-cfb
+  password: Xn8jKdmDM00IeO%#$#fJAMtsEAEUOpH/YWYtYqDFnT0SV
+- name: DS13-vless-newszoomus-5293981d
   server: news.zoom.us
   port: 2096
   udp: true
@@ -1063,7 +1046,7 @@ proxies:
       Host: specialforces.asia
 - alpn:
   - http/1.1
-  name: DS13-vless-grimnessbacklogscdnconte-812600e8
+  name: DS14-vless-grimnessbacklogscdnconte-812600e8
   network: ws
   port: 443
   server: grimness-backlogs.cdn-content.com
@@ -1078,21 +1061,6 @@ proxies:
       User-Agent: Mozilla/5.0 (Linux; Android 8.0.0; ANE-LX3 Build/HUAWEIANE-LX3)
         AppleWebKit/537.36 (KHTML, like Gecko) Chrome/69.0.3497.100 Mobile Safari/537.36
     path: /ws
-- name: DS14-vless-54510367-b9a4479c
-  network: ws
-  port: 443
-  server: 5.45.103.67
-  servername: 80wpx.8who.e02.0l.edui.bbroot.com
-  tls: true
-  type: vless
-  udp: true
-  uuid: f3dbaf82-6151-ea0c-5fca-9baaff1ffbcb
-  ws-opts:
-    headers:
-      Host: 80wpx.8who.e02.0l.edui.bbroot.com
-      User-Agent: Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/57.0.2987.133 Safari/537.36
-    path: /pg/li8571-f86256e9bb5299f2
 - alterId: 0
   cipher: auto
   name: AU-vmess-158173142208-1d53d8a7
@@ -1272,7 +1240,13 @@ proxies:
     public-key: 9e1s10bsHZ6Vj7yNyMOvwi0M-94A8REhBIOke_zJFRY
   servername: 55661dt.nl9.hopnode.icu
   udp: true
-- name: DS12-vless-1041714543-c7e61575
+- name: DS12-ss-15614640194-ec0dd62a
+  type: ss
+  server: 156.146.40.194
+  port: 989
+  cipher: aes-256-cfb
+  password: f8f7aCzcPKbsF8p3
+- name: DS13-vless-1041714543-c7e61575
   server: 104.17.145.43
   port: 2096
   udp: true
@@ -1288,7 +1262,7 @@ proxies:
       Host: edge.yzkvm.top
 - alpn:
   - http/1.1
-  name: DS13-vless-grimnessbacklogscdnconte-66705e53
+  name: DS14-vless-grimnessbacklogscdnconte-66705e53
   network: ws
   port: 443
   server: grimness-backlogs.cdn-content.com
@@ -1303,21 +1277,6 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.3; Win64; x64) AppleWebKit/537.36 (KHTML,
         like Gecko) Chrome/67.0.3396.99 Safari/537.36
     path: /ws
-- name: DS14-vless-6615143131-eb549c8e
-  network: ws
-  port: 443
-  server: 66.151.43.131
-  servername: xinlove.pages.dev
-  tls: true
-  type: vless
-  udp: true
-  uuid: 62b94836-6a13-433f-958c-f40362e9c272
-  ws-opts:
-    headers:
-      Host: xinlove.pages.dev
-      User-Agent: Mozilla/5.0 (Windows; U; Windows NT 6.1; de-DE) AppleWebKit/534.17
-        (KHTML, like Gecko) Chrome/10.0.649.0 Safari/534.17
-    path: /
 - alterId: 0
   cipher: auto
   name: AU-vmess-951341188-89472f87
@@ -1490,7 +1449,13 @@ proxies:
         Gecko) Chrome/68.0.3440.1805 Safari/537.36 MVisionPlayer/1.0.0.0
     path: /
   servername: v2-eh2.pages.dev
-- name: DS12-vless-1041811-75c9d045
+- name: DS12-ss-19271166100-4816f271
+  type: ss
+  server: 192.71.166.100
+  port: 989
+  cipher: aes-256-cfb
+  password: f8f7aCzcPKbsF8p3
+- name: DS13-vless-1041811-75c9d045
   server: 104.18.1.1
   port: 2083
   udp: true
@@ -1506,21 +1471,6 @@ proxies:
     path: /socks5=888:888@hkip.1d.mom:1080
     headers:
       Host: vlsovip.1d.mom
-- name: DS14-vless-1726725127-3cc615bd
-  network: ws
-  port: 443
-  server: 172.67.251.27
-  servername: 1-5l3.pages.dev
-  tls: true
-  type: vless
-  udp: true
-  uuid: ef413bb6-c1f1-4eb9-8b1e-d112ac195a1d
-  ws-opts:
-    headers:
-      Host: 1-5l3.pages.dev
-      User-Agent: Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.36 (KHTML, like Gecko)
-        Chrome/41.0.2272.101 Safari/537.36
-    path: /
 - alterId: 0
   cipher: auto
   name: AU-vmess-18512213024-57f15e93
@@ -1686,7 +1636,7 @@ proxies:
         Gecko) Chrome/50.0.2661.102 Safari/537.36
     path: /
   servername: pmpmppm.pages.dev
-- name: DS12-vless-wwwvisacomsg-a952b971
+- name: DS13-vless-wwwvisacomsg-a952b971
   server: www.visa.com.sg
   port: 8443
   udp: true
@@ -1700,21 +1650,6 @@ proxies:
     path: /
     headers:
       Host: ydyg0908.mynameiszt.eu.org
-- name: DS14-vless-1041714543-738c526c
-  network: ws
-  port: 2053
-  server: 104.17.145.43
-  servername: pilot4f8f.pages.dev
-  tls: true
-  type: vless
-  udp: true
-  uuid: 51a0af77-a60c-4d9b-81a4-f50e1b38d90b
-  ws-opts:
-    headers:
-      Host: pilot4f8f.pages.dev
-      User-Agent: Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like
-        Gecko) Chrome/51.0.2704.63 Safari/537.36
-    path: /
 - cipher: aes-256-gcm
   name: AU-ss-151244149-d04f8b8f
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -1869,7 +1804,7 @@ proxies:
     grpc-mode: gun
     grpc-service-name: VideoRenderer
   udp: true
-- name: DS12-vmess-1042401-1935e966
+- name: DS13-vmess-1042401-1935e966
   server: 104.24.0.1
   port: 443
   udp: true
@@ -1887,21 +1822,6 @@ proxies:
     path: /ws
     headers:
       Host: vmess.lbw666.dpdns.org
-- name: DS14-vless-snowflakecom-bd822305
-  network: ws
-  port: 443
-  server: snowflake.com
-  servername: wallweb-4ez.pages.dev
-  tls: true
-  type: vless
-  udp: true
-  uuid: e818a20d-9bcd-4744-9061-ca51b9c8aeea
-  ws-opts:
-    headers:
-      Host: wallweb-4ez.pages.dev
-      User-Agent: Mozilla/5.0 (Linux; Android 7.0; SM-G610M Build/NRD90M) AppleWebKit/537.36
-        (KHTML, like Gecko) Chrome/69.0.3497.100 Mobile Safari/537.36
-    path: /
 - cipher: aes-256-gcm
   name: AU-ss-686719999-f5bf49b7
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -2055,7 +1975,7 @@ proxies:
     public-key: 1hvOFOrLi0wFaffJzd_0VnH6XVQybLcCqDd_vatXM1A
   servername: anytype.io
   udp: true
-- name: DS12-vless-4810223610-52d26805
+- name: DS13-vless-4810223610-52d26805
   server: 48.102.236.10
   port: 2083
   udp: true
@@ -2069,21 +1989,6 @@ proxies:
   network: ws
   ws-opts:
     path: /vless-ws
-- name: DS14-vless-104266109-91c3cc43
-  network: ws
-  port: 2053
-  server: 104.26.6.109
-  servername: pilot4f8f.pages.dev
-  tls: true
-  type: vless
-  udp: true
-  uuid: 51a0af77-a60c-4d9b-81a4-f50e1b38d90b
-  ws-opts:
-    headers:
-      Host: pilot4f8f.pages.dev
-      User-Agent: Mozilla/5.0 (Windows NT 6.2; WOW64) AppleWebKit/537.36 (KHTML, like
-        Gecko) Chrome/51.0.2704.106 Safari/537.36
-    path: /fp=chrome
 - cipher: aes-256-gcm
   name: AU-ss-14220249109-0d285d00
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -2222,7 +2127,7 @@ proxies:
   servername: cloudflare.com
   reality-opts:
     public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-- name: DS12-vmess-17267161144-436cf5b2
+- name: DS13-vmess-17267161144-436cf5b2
   server: 172.67.161.144
   port: 8443
   udp: true
@@ -2238,21 +2143,6 @@ proxies:
     path: /lMnsZUN4/
     headers:
       Host: v2ray1.dozapp.xyz
-- name: DS14-vless-columbiaedu-8fd1ce98
-  network: ws
-  port: 443
-  server: columbia.edu
-  servername: wallweb-4ez.pages.dev
-  tls: true
-  type: vless
-  udp: true
-  uuid: e818a20d-9bcd-4744-9061-ca51b9c8aeea
-  ws-opts:
-    headers:
-      Host: wallweb-4ez.pages.dev
-      User-Agent: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_13_6) AppleWebKit/537.36
-        (KHTML, like Gecko) Chrome/69.0.3497.100 Safari/537.36
-    path: /
 - flow: xtls-rprx-vision
   name: AU-vless-1788311452-e1ea156a
   port: 52014
@@ -2409,7 +2299,7 @@ proxies:
   skip-cert-verify: false
   reality-opts:
     public-key: I-cI3okOx4SiWx96IJOm9T0EZV-MX_7NwZ4DeKS1WDo
-- name: DS12-vless-789156xyz-5bac8c36
+- name: DS13-vless-789156xyz-5bac8c36
   server: 789156.xyz
   port: 443
   udp: true
@@ -2423,16 +2313,6 @@ proxies:
     path: /fp=chromefp=chrome
     headers:
       Host: 789156.xyz
-- name: DS14-vless-1782020945-aaf5dceb
-  port: 2053
-  reality-opts:
-    public-key: he1UeXaphhTG2POp1Enl1nrtpqmKVB4eNJHTeBIQXTE
-  server: 178.20.209.45
-  servername: www.microsoft.com
-  tls: true
-  type: vless
-  udp: true
-  uuid: 781d4ed2-43fa-4d15-8215-97a92b25e7c2
 - flow: xtls-rprx-vision
   name: AU-vless-10715825410-11c4edca
   port: 52014
@@ -2575,7 +2455,7 @@ proxies:
   type: vless
   udp: true
   uuid: 5f28b4e5-3174-4823-99f7-e59bdc49bb68
-- name: DS12-vless-1042171249-2bebf503
+- name: DS13-vless-1042171249-2bebf503
   server: 104.21.71.249
   port: 443
   udp: true
@@ -2589,17 +2469,6 @@ proxies:
     path: /
     headers:
       Host: oooyo.bi8bo.cyou
-- flow: xtls-rprx-vision
-  name: DS14-vless-subedge111gxrentcloud-e0397c2d
-  port: 10451
-  reality-opts:
-    public-key: 7vCnf3zEJwCEYQOBg0SMnFGt6s9pO7xrIRe-Nb_0gXk
-  server: sub-edge-11-1g.xrent.cloud
-  servername: passport.yandex.ru
-  tls: true
-  type: vless
-  udp: true
-  uuid: 9dfb0711-9a1b-47c7-af00-1b8260e79886
 - flow: xtls-rprx-vision
   name: AU-vless-9211319416-b836d127
   port: 52014
@@ -2742,7 +2611,7 @@ proxies:
   type: vless
   udp: true
   uuid: 31904E3E-F57B-41D1-BDB2-CB6D3A496232
-- name: DS12-trojan-proxycsctvawtfagentcom-bc2019f9
+- name: DS13-trojan-proxycsctvawtfagentcom-bc2019f9
   server: proxy.csctvawtfagent.com
   port: 443
   udp: true
@@ -2753,21 +2622,6 @@ proxies:
   network: ws
   ws-opts:
     path: /trojan-cf
-- name: DS14-vless-1726415013-27956ef1
-  network: ws
-  port: 8443
-  server: 172.64.150.13
-  servername: mohammad38526.pages.dev
-  tls: true
-  type: vless
-  udp: true
-  uuid: 51a0af77-a60c-4d9b-81a4-f50e1b38d90b
-  ws-opts:
-    headers:
-      Host: mohammad38526.pages.dev
-      User-Agent: Mozilla/5.0 (Linux; Android 6.0; vivo 1713 Build/MRA58K) AppleWebKit/537.36
-        (KHTML, like Gecko) Chrome/53.0.2785.124 Mobile Safari/537.36
-    path: /fp=chrome
 - flow: xtls-rprx-vision
   name: AU-vless-167886161-fa30ea8b
   port: 52014
@@ -2908,7 +2762,7 @@ proxies:
   type: vless
   udp: true
   uuid: 62a05f8e-eedf-4500-8c79-c9315f565bcc
-- name: DS12-vless-8118093162-efb5ac3c
+- name: DS13-vless-8118093162-efb5ac3c
   server: 81.180.93.162
   port: 858
   udp: true
@@ -2919,23 +2773,6 @@ proxies:
   servername: mobile.telekom.ro
   reality-opts:
     public-key: pkXw-bIo_cCG58wzJX_U2IDxnLnrevJk3Zdo4ft2eTE
-- alpn:
-  - http/1.1
-  name: DS14-vless-151101193242-e6a20906
-  network: ws
-  port: 443
-  server: 151.101.193.242
-  servername: grimness-backlogs.cdn-content.com
-  tls: true
-  type: vless
-  udp: true
-  uuid: da546ae1-49ee-4d95-9727-49708192125b
-  ws-opts:
-    headers:
-      Host: grimness-backlogs.cdn-content.com
-      User-Agent: Mozilla/5.0 (Windows NT 6.2; Win64; x64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/69.0.3497.100 Safari/537.36
-    path: /ws
 - alterId: 0
   cipher: auto
   name: AU-vmess-17612619426-4ab21f22
@@ -3071,7 +2908,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML,
         like Gecko) Chrome/57.0.2987.133 Safari/537.36
     path: /fp=chrome
-- name: DS12-vless-9585253199-dafa7fd1
+- name: DS13-vless-9585253199-dafa7fd1
   server: 95.85.253.199
   port: 443
   udp: true
@@ -3082,17 +2919,6 @@ proxies:
   servername: lt.recloud.top
   reality-opts:
     public-key: zli_pfX8mw7Eiu2w7EjQ8IYQ1oVcTWxPZRmGJ_Fhals
-- flow: xtls-rprx-vision
-  name: DS14-vless-15722192233-77064f26
-  port: 443
-  reality-opts:
-    public-key: H-qLz5id6T1EZqkQfiLR4L313-UdNuNq30Dw5uT-sjI
-  server: 157.22.192.233
-  servername: www.wildberries.ru
-  tls: true
-  type: vless
-  udp: true
-  uuid: 235235d8-698d-4d1e-8174-f81d8ec0991d
 - alterId: 0
   cipher: auto
   name: AU-vmess-1882085117-ed1cea8f
@@ -3236,7 +3062,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Linux; Android 7.0; BLL-L22 Build/HUAWEIBLL-L22) AppleWebKit/537.36
         (KHTML, like Gecko) Chrome/55.0.2883.91 Mobile Safari/537.36
     path: /awsDCktnglce5OhBQMBK8JLBwh2V
-- name: DS12-vless-joyfulleraltruistsquickc-5f10baf3
+- name: DS13-vless-joyfulleraltruistsquickc-5f10baf3
   server: joyfuller-altruists.quick-cdn.net
   port: 443
   udp: true
@@ -3250,21 +3076,6 @@ proxies:
     path: /ws
     headers:
       Host: joyfuller-altruists.quick-cdn.net
-- name: DS14-vless-423264201-f075a65a
-  network: ws
-  port: 443
-  server: 4.232.64.201
-  servername: vp58.cc.cd
-  tls: true
-  type: vless
-  udp: true
-  uuid: 7b102311-43fd-4e8f-877e-8090623c101d
-  ws-opts:
-    headers:
-      Host: vp58.cc.cd
-      User-Agent: Mozilla/5.0 (X11; Linux i686) AppleWebKit/534.30 (KHTML, like Gecko)
-        Chrome/12.0.742.100 Safari/534.30
-    path: ''
 - alterId: 0
   cipher: auto
   name: AU-vmess-31597017-1ddc979f
@@ -3414,7 +3225,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
         like Gecko) Chrome/61.0.3163.100 Safari/537.36
     path: /awsDCktnglce5OhBQMBK8JLBwh2V
-- name: DS12-vless-91132190191-64b1045c
+- name: DS13-vless-91132190191-64b1045c
   server: 91.132.190.191
   port: 443
   udp: true
@@ -3425,23 +3236,6 @@ proxies:
   servername: www.wildberries.ru
   reality-opts:
     public-key: vWMmS5PpMYt2jF5Y8b2pABi0tkCUvN5SaHMOi8uMHjs
-- alpn:
-  - http/1.1
-  name: DS14-vless-minimizeevennesscdnconte-815195cd
-  network: ws
-  port: 443
-  server: minimize-evenness.cdn-content.com
-  servername: minimize-evenness.cdn-content.com
-  tls: true
-  type: vless
-  udp: true
-  uuid: 72a258a9-281d-41ae-a9d9-2247064923e0
-  ws-opts:
-    headers:
-      Host: minimize-evenness.cdn-content.com
-      User-Agent: Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/68.0.3440.106 Safari/537.36
-    path: /ws
 - alterId: 0
   cipher: auto
   name: AU-vmess-7911054186-605c28a5
@@ -3583,7 +3377,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.1; Win64; x64) AppleWebKit/537.36 (KHTML,
         like Gecko) Chrome/70.0.3538.67 Safari/537.36
     path: /awsDCktnglce5OhBQMBK8JLBwh2V
-- name: DS12-vless-18013114530-4945bd56
+- name: DS13-vless-18013114530-4945bd56
   server: 180.131.145.30
   port: 443
   udp: true
@@ -3594,17 +3388,6 @@ proxies:
   servername: www.cloudflare.com
   reality-opts:
     public-key: Pq9IZOCAjF_TuwdqVoGTr0pbZkCsMdhLoFb7P0PtjS4
-- flow: xtls-rprx-vision
-  name: DS14-vless-20721010316-a24c79eb
-  port: 52014
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-  server: 207.210.103.16
-  servername: cloudflare.com
-  tls: true
-  type: vless
-  udp: true
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
 - alterId: 0
   cipher: auto
   name: AU-vmess-693323833-79c7cc7b
@@ -3744,7 +3527,7 @@ proxies:
       User-Agent: Mozilla/5.0 (X11; U; Linux i586; en-US) AppleWebKit/533.2 (KHTML,
         like Gecko) Chrome/5.0.342.1 Safari/533.2
     path: /
-- name: DS12-vmess-1041886131-80384789
+- name: DS13-vmess-1041886131-80384789
   server: 104.18.86.131
   port: 443
   udp: true
@@ -3760,21 +3543,6 @@ proxies:
     path: /vmess-argo
     headers:
       Host: rn.cc1209.sryze.cc
-- name: DS14-vless-10417158113-811a40ad
-  network: ws
-  port: 443
-  server: 104.17.158.113
-  servername: vp58.cc.cd
-  tls: true
-  type: vless
-  udp: true
-  uuid: 7b102311-43fd-4e8f-877e-8090623c101d
-  ws-opts:
-    headers:
-      Host: vp58.cc.cd
-      User-Agent: Mozilla/5.0 (Linux; Android 6.0.1; vivo 1603 Build/MMB29M) AppleWebKit/537.36
-        (KHTML, like Gecko) Chrome/58.0.3029.83 Mobile Safari/537.36
-    path: /Telegram馃嚚馃嚦 @VPNine1
 - cipher: aes-256-gcm
   name: AU-ss-389110077-efe4346b
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -3920,7 +3688,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like
         Gecko) Chrome/43.0.2357.65 Safari/537.36
     path: /
-- name: DS12-trojan-178105105182-718a6348
+- name: DS13-trojan-178105105182-718a6348
   server: 178.105.105.182
   port: 8443
   udp: true
@@ -3933,17 +3701,6 @@ proxies:
     path: /pg/li8571-f86256e9bb5299f2
     headers:
       Host: k5acb.jtpy.bwj.8g.edush.ccwu.cc
-- flow: xtls-rprx-vision
-  name: DS14-vless-38109228106-cdb0e036
-  port: 52014
-  reality-opts:
-    public-key: JUkCK2CiHZ92Em3r49FEwQ8HXflDOnPXYWnrSmDG22s
-  server: 38.109.228.106
-  servername: cloudflare.com
-  tls: true
-  type: vless
-  udp: true
-  uuid: 652c1a22-1b2a-42f0-8b01-16de5ca99da3
 - cipher: aes-256-gcm
   name: AU-ss-1411645456-84e6d7a5
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -4086,7 +3843,7 @@ proxies:
   port: 65443
   server: 95.170.13.47
   type: ss
-- name: DS12-vmess-3578243103-194d6c40
+- name: DS13-vmess-3578243103-194d6c40
   server: 35.78.243.103
   port: 443
   udp: true
@@ -4102,17 +3859,6 @@ proxies:
     path: /vmess-argo
     headers:
       Host: rn.cc1209.sryze.cc
-- alterId: 0
-  cipher: auto
-  name: DS14-vmess-95155131132-f5359198
-  port: 11371
-  server: 95.155.131.132
-  servername: xmfhlpy.com
-  skip-cert-verify: false
-  tls: true
-  type: vmess
-  udp: true
-  uuid: 5c040f1d-45db-43bd-8d46-e4950e433735
 - cipher: aes-256-gcm
   name: AU-ss-87229489-d524afac
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -4245,7 +3991,7 @@ proxies:
     headers:
       Host: 686a7558df571afb1408b0e77ae4f687.mobgslb.tbcache.com
     path: /
-- name: DS12-vless-17264229116-83606c74
+- name: DS13-vless-17264229116-83606c74
   server: 172.64.229.116
   port: 2053
   udp: true
@@ -4259,21 +4005,6 @@ proxies:
     path: /
     headers:
       Host: kv.074167.xyz
-- name: DS14-vless-172660225-3667cb27
-  network: ws
-  port: 443
-  server: 172.66.0.225
-  servername: vp58.cc.cd
-  tls: true
-  type: vless
-  udp: true
-  uuid: 7b102311-43fd-4e8f-877e-8090623c101d
-  ws-opts:
-    headers:
-      Host: vp58.cc.cd
-      User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/57.0.2987.133 Safari/537.36
-    path: /Telegram🇨🇳 @VPNine1
 - cipher: rc4-md5
   name: AU-ss-1281186132-fa1410fa
   password: 14fFPrbezE3HDZzsMOr6
@@ -4407,7 +4138,7 @@ proxies:
   type: vless
   udp: true
   uuid: F2987FBA-B653-444D-8057-6B6474E448C6
-- name: DS12-vless-1041819052-0e989cda
+- name: DS13-vless-1041819052-0e989cda
   server: 104.18.190.52
   port: 2087
   udp: true
@@ -4421,17 +4152,6 @@ proxies:
     path: /
     headers:
       Host: vp21.cc.cd
-- flow: xtls-rprx-vision
-  name: DS14-vless-458147155-1050aec0
-  port: 443
-  reality-opts:
-    public-key: jcB3MqFtGVXmofVa9--aw6gXowR-GkyBUlynqLlBbQA
-  server: 45.8.147.155
-  servername: www.asus.com
-  tls: true
-  type: vless
-  udp: true
-  uuid: ea773469-7fe9-42fb-9373-a4587bcd29ed
 - cipher: chacha20-ietf-poly1305
   name: AU-ss-sgsthoutlinegiizecom-e01191a5
   password: tH22Oz05qY9EBrezezABIA
@@ -4562,7 +4282,7 @@ proxies:
   tls: true
   type: vless
   uuid: 31904E3E-F57B-41D1-BDB2-CB6D3A496232
-- name: DS12-vless-14119321320-09d9691d
+- name: DS13-vless-14119321320-09d9691d
   server: 141.193.213.20
   port: 2096
   udp: true
@@ -4576,21 +4296,6 @@ proxies:
     path: /
     headers:
       Host: specialforces.asia
-- name: DS14-vless-77238236239-1289e21d
-  network: ws
-  port: 443
-  server: 77.238.236.239
-  servername: vp58.cc.cd
-  tls: true
-  type: vless
-  udp: true
-  uuid: 7b102311-43fd-4e8f-877e-8090623c101d
-  ws-opts:
-    headers:
-      Host: vp58.cc.cd
-      User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/62.0.3202.94 Safari/537.36
-    path: ''
 - cipher: aes-256-gcm
   name: AU-ss-878317118-99d58990
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -4720,7 +4425,7 @@ proxies:
   tls: true
   type: vless
   uuid: F2987FBA-B653-444D-8057-6B6474E448C6
-- name: DS12-vless-1041813229-dd6b80c5
+- name: DS13-vless-1041813229-dd6b80c5
   server: 104.18.13.229
   port: 8443
   udp: true
@@ -4734,21 +4439,6 @@ proxies:
     path: /
     headers:
       Host: ydyg0908.mynameiszt.eu.org
-- name: DS14-vless-8710665110-4eed3c13
-  network: ws
-  port: 443
-  server: 87.106.65.110
-  servername: vp58.cc.cd
-  tls: true
-  type: vless
-  udp: true
-  uuid: 7b102311-43fd-4e8f-877e-8090623c101d
-  ws-opts:
-    headers:
-      Host: vp58.cc.cd
-      User-Agent: Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/69.0.3497.100 Safari/537.36
-    path: ''
 - cipher: aes-256-gcm
   name: AU-ss-17225212827-2471128a
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -4886,7 +4576,7 @@ proxies:
   type: vless
   udp: true
   uuid: 58c14e54-6db0-46fb-a1fb-8f3184197d94
-- name: DS12-vmess-104196016-464b3944
+- name: DS13-vmess-104196016-464b3944
   server: 104.19.60.16
   port: 443
   udp: true
@@ -4902,21 +4592,6 @@ proxies:
     path: /vmess-argo
     headers:
       Host: rn.cc1209.sryze.cc
-- name: DS14-vless-1511011242-3d1420f4
-  network: ws
-  port: 443
-  server: 151.101.1.242
-  servername: piracy-android.video-streams.org
-  tls: true
-  type: vless
-  udp: true
-  uuid: 9b733a43-cf91-4ba0-bd76-6ca8b42e827a
-  ws-opts:
-    headers:
-      Host: piracy-android.video-streams.org
-      User-Agent: Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML,
-        like Gecko) Chrome/56.0.2924.87 Safari/537.36
-    path: /ws
 - cipher: aes-256-gcm
   name: AU-ss-1882085118-2237b3ef
   password: ZRpgaBeGxtENIXgvhpkZBKz9GnWRS2dYcx9O+a2iwN4=
@@ -5044,7 +4719,7 @@ proxies:
   port: 65443
   server: 121.46.230.137
   type: ss
-- name: DS12-vless-1041957218-cb586264
+- name: DS13-vless-1041957218-cb586264
   server: 104.19.57.218
   port: 2053
   udp: true
@@ -5172,7 +4847,7 @@ proxies:
   type: vless
   udp: true
   uuid: 379998c5-2a71-4202-9c74-522e0c3c5404
-- name: DS12-vless-1041956112-15bca48a
+- name: DS13-vless-1041956112-15bca48a
   server: 104.19.56.112
   port: 443
   udp: true
@@ -5310,7 +4985,7 @@ proxies:
   type: vless
   udp: true
   uuid: af00e0c4-decf-48f2-9013-56abe9c9efcd
-- name: DS12-vless-8912721861-7e86298f
+- name: DS13-vless-8912721861-7e86298f
   server: 89.127.218.61
   port: 443
   udp: true
@@ -5445,7 +5120,7 @@ proxies:
   type: vless
   udp: true
   uuid: c2564a65-0821-3241-b090-45d49cef58fd
-- name: DS12-vmess-1726784174-94016e84
+- name: DS13-vmess-1726784174-94016e84
   server: 172.67.84.174
   port: 8443
   udp: true
@@ -5583,7 +5258,7 @@ proxies:
   type: vless
   udp: true
   uuid: fff26993-98ad-4e0c-bcbb-9d1051fb093a
-- name: DS12-vless-185250180103-d334132f
+- name: DS13-vless-185250180103-d334132f
   server: 185.250.180.103
   port: 443
   udp: true
@@ -5717,7 +5392,7 @@ proxies:
   type: vless
   udp: true
   uuid: 62a05f8e-eedf-4500-8c79-c9315f565bcc
-- name: DS12-vless-17267208235-9c5b088f
+- name: DS13-vless-17267208235-9c5b088f
   server: 172.67.208.235
   port: 2096
   udp: true
@@ -5855,7 +5530,7 @@ proxies:
     headers:
       Host: server10.sotowoy673.workers.dev
     path: /eyJqdW5rIjoiQkRZWDhCN01sIiwicHJvdG9jb2wiOiJ2bCIsIm1vZGUiOiJwcmVmaXgiLCJwYW5lbElQcyI6WyJbMmEwMjo4OTg6MTQ2OjY0OjpdIl19?ed=2560
-- name: DS12-trojan-1712211464-d8002624
+- name: DS13-trojan-1712211464-d8002624
   server: 171.22.114.64
   port: 8443
   udp: true
@@ -5997,7 +5672,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Linux; Android 6.0.1; vivo 1603 Build/MMB29M) AppleWebKit/537.36
         (KHTML, like Gecko) Chrome/58.0.3029.83 Mobile Safari/537.36
     path: /8qMLgNapWf6SBxo8fhQlVPYO
-- name: DS12-vless-18755160194-274fd12e
+- name: DS13-vless-18755160194-274fd12e
   server: 187.55.160.194
   port: 443
   udp: true
@@ -6135,7 +5810,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.36 (KHTML, like Gecko)
         Chrome/41.0.2228.0 Safari/537.36
     path: /awsDCktnglce5OhBQMBK8JLBwh2V
-- name: DS12-vless-18824551173-5df29b12
+- name: DS13-vless-18824551173-5df29b12
   server: 188.245.51.173
   port: 2089
   udp: true
@@ -6260,7 +5935,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/537.36 (KHTML, like
         Gecko) Chrome/57.0.2987.133 Safari/537.36
     path: /awsDCktnglce5OhBQMBK8JLBwh2V
-- name: DS12-vless-1042134106-9fef679c
+- name: DS13-vless-1042134106-9fef679c
   server: 104.21.34.106
   port: 443
   udp: true
@@ -6394,7 +6069,7 @@ proxies:
       User-Agent: Mozilla/5.0 (Windows NT 6.1) AppleWebKit/537.36 (KHTML, like Gecko)
         Chrome/70.0.3538.102 Safari/537.36
     path: /
-- name: DS12-trojan-17267155224-b84c55a8
+- name: DS13-trojan-17267155224-b84c55a8
   server: 172.67.155.224
   port: 443
   udp: true
@@ -6522,7 +6197,7 @@ proxies:
       User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like
         Gecko) Chrome/42.0.2311.135 Safari/537.36
     path: /
-- name: DS12-vless-188114980-d8dfda85
+- name: DS13-vless-188114980-d8dfda85
   server: 188.114.98.0
   port: 443
   udp: true
@@ -6648,7 +6323,7 @@ proxies:
       User-Agent: Mozilla/5.0 (X11; Datanyze; Linux x86_64) AppleWebKit/537.36 (KHTML,
         like Gecko) Chrome/65.0.3325.181 Safari/537.36
     path: /
-- name: DS12-vless-83166235220-d6c36a65
+- name: DS13-vless-83166235220-d6c36a65
   server: 83.166.235.220
   port: 443
   udp: true
@@ -6761,7 +6436,7 @@ proxies:
   reality-opts:
     public-key: O9yxLy77NJhH6PTE3WpGepSfyHFrZ2lodsQ4hgJ6mWE
   servername: buchacloud.msemse.ru
-- name: DS12-vless-178250242202-a64ff24e
+- name: DS13-vless-178250242202-a64ff24e
   server: 178.250.242.202
   port: 443
   udp: true
@@ -6857,7 +6532,7 @@ proxies:
   type: vless
   uuid: 2271c50f-ac7a-4d7f-8b04-64085b0daa56
   tls: false
-- name: DS12-vless-1474510845-ca081895
+- name: DS13-vless-1474510845-ca081895
   server: 147.45.108.45
   port: 443
   udp: true
@@ -6958,7 +6633,7 @@ proxies:
   type: vless
   uuid: 2271c50f-ac7a-4d7f-8b04-64085b0daa56
   tls: false
-- name: DS12-vless-ghostsspasmquickcdnnet-7583dc75
+- name: DS13-vless-ghostsspasmquickcdnnet-7583dc75
   server: ghosts-spasm.quick-cdn.net
   port: 443
   udp: true
@@ -7057,7 +6732,7 @@ proxies:
   type: vless
   uuid: ea1dc99b-4adc-4485-852e-f21483bf8beb
   tls: false
-- name: DS12-vless-7817255-36147804
+- name: DS13-vless-7817255-36147804
   server: 78.17.25.5
   port: 2066
   udp: true
@@ -7157,7 +6832,7 @@ proxies:
   type: vless
   uuid: e5f8a9f6-f164-479b-b3b5-b90f213c7145
   tls: false
-- name: DS12-vless-176127955-a0f253bc
+- name: DS13-vless-176127955-a0f253bc
   server: 176.12.79.55
   port: 443
   udp: true
@@ -7259,7 +6934,7 @@ proxies:
   type: vless
   uuid: fef4a93d-eb4f-4657-b56b-32a0dc060045
   tls: false
-- name: DS12-vless-4592438-40261855
+- name: DS13-vless-4592438-40261855
   server: 45.9.24.38
   port: 443
   udp: true
@@ -7350,7 +7025,7 @@ proxies:
   type: vless
   uuid: Come_To_VPNCUSTOMIZE
   tls: false
-- name: DS12-vless-10424242168-4d9b47d1
+- name: DS13-vless-10424242168-4d9b47d1
   server: 104.24.242.168
   port: 443
   udp: true
@@ -7436,7 +7111,7 @@ proxies:
   type: vless
   uuid: 2a2a8023-3b4b-407d-a00a-7beb5a158148
   tls: false
-- name: DS12-vmess-1042101-b3640250
+- name: DS13-vmess-1042101-b3640250
   server: 104.21.0.1
   port: 8443
   udp: true
@@ -7538,7 +7213,7 @@ proxies:
   type: vless
   uuid: 8bc175f4-798e-49a7-ad13-ba258f0c6ffe
   tls: false
-- name: DS12-vmess-188114963-d0a9a6f6
+- name: DS13-vmess-188114963-d0a9a6f6
   server: 188.114.96.3
   port: 443
   udp: true
@@ -31515,11 +31190,11 @@ proxy-groups:
   - V2-ss-216106182139-d597ae9e
   - DS11-trojan-f01fzvip1com-c865ff43
   - V2-vmess-911343519-bc1af33d
-  - DS12-vless-104183586-ec17e498
+  - DS12-trojan-uk03allhubbinfo-76e158cc
   - V2-vless-43170895-d2f56c60
-  - DS13-vless-188164248110-4156907d
+  - DS13-vless-104183586-ec17e498
   - V2-vmess-15124421360-61b1dfb6
-  - DS14-vless-8220219254-163c5486
+  - DS14-vless-188164248110-4156907d
   - V2-vmess-15124421342-df5d993c
   - AU-ss-3864138121-31a0d47a
   - V2-ss-14015019942-c4b0e9b6
@@ -31542,9 +31217,9 @@ proxy-groups:
   - DS8-vless-1952119843-6fc65109
   - DS9-ss-12146230138-43e78ae2
   - DS11-trojan-f01fzvip1com-a61d2a11
-  - DS12-vless-saassinfan-b4a17954
-  - DS13-vless-14431179112-28f3644b
-  - DS14-vless-10321244171-de1e8f0a
+  - DS12-ss-10318615470-9934fcc6
+  - DS13-vless-saassinfan-b4a17954
+  - DS14-vless-14431179112-28f3644b
   - AU-vless-1551171417-14cdcd9f
   - SD-ss-a3f5364904830cuivertir-2d7d376b
   - DS-ss-17225212836-56b549dd
@@ -31562,9 +31237,9 @@ proxy-groups:
   - DS8-vless-178925834-6e2d9b34
   - DS9-ss-35182226121-08ea1877
   - DS11-vless-1314151162-24e436b5
-  - DS12-vless-19122339205-123a09aa
-  - DS13-vless-10412916525-e1acabce
-  - DS14-vless-188114961-38ca4e9e
+  - DS12-ss-6210020548-e0de9f09
+  - DS13-vless-19122339205-123a09aa
+  - DS14-vless-10412916525-e1acabce
   - AU-vless-791105318-da682e13
   - SD-vless-94228173228-566bd4e0
   - DS-ss-173232182171-6caccdfc
@@ -31582,9 +31257,9 @@ proxy-groups:
   - DS8-vless-aws21d83birlearncom-4774ffe2
   - DS9-vmess-tcnmjcncyou-b89f2ad7
   - DS11-vless-21223952-9d2fe0a9
-  - DS12-vless-newszoomus-5293981d
-  - DS13-vless-grimnessbacklogscdnconte-812600e8
-  - DS14-vless-54510367-b9a4479c
+  - DS12-ss-103186154230-89ebe258
+  - DS13-vless-newszoomus-5293981d
+  - DS14-vless-grimnessbacklogscdnconte-812600e8
   - AU-vmess-158173142208-1d53d8a7
   - DS-vless-23947872-adf05dbb
   - HW-ss-21721721254-6ad3d484
@@ -31601,9 +31276,9 @@ proxy-groups:
   - DS8-vless-1422024879-b14b6b53
   - DS9-vless-hk6rlinkt7com-e1724922
   - DS11-vless-1645225125-28c4b2b7
-  - DS12-vless-1041714543-c7e61575
-  - DS13-vless-grimnessbacklogscdnconte-66705e53
-  - DS14-vless-6615143131-eb549c8e
+  - DS12-ss-15614640194-ec0dd62a
+  - DS13-vless-1041714543-c7e61575
+  - DS14-vless-grimnessbacklogscdnconte-66705e53
   - AU-vmess-951341188-89472f87
   - DS-vless-16919714283-53676231
   - HW-ss-823831162-0dba8042
@@ -31620,8 +31295,8 @@ proxy-groups:
   - DS8-ss-109201152181-6196df53
   - DS9-vless-sg1rlinkt7com-c6daedf1
   - DS11-vless-wwwshopifycom-609e7610
-  - DS12-vless-1041811-75c9d045
-  - DS14-vless-1726725127-3cc615bd
+  - DS12-ss-19271166100-4816f271
+  - DS13-vless-1041811-75c9d045
   - AU-vmess-18512213024-57f15e93
   - DS-ss-21612218618-501ac4d6
   - HW-ss-17299189142-3984633a
@@ -31638,8 +31313,7 @@ proxy-groups:
   - DS8-ss-3424110694-0623d186
   - DS9-vless-hk5rlinkt7com-d13cdfd0
   - DS11-vless-1726613796-f000e120
-  - DS12-vless-wwwvisacomsg-a952b971
-  - DS14-vless-1041714543-738c526c
+  - DS13-vless-wwwvisacomsg-a952b971
   - AU-ss-151244149-d04f8b8f
   - DS-ss-3812866176-c944f812
   - HW-ss-21317692148-e72b9a7f
@@ -31655,8 +31329,7 @@ proxy-groups:
   - DS7-vless-plcdna2msemseru-8239db55
   - DS9-vless-192243114176-ed0c66e2
   - DS11-vless-rendererbridge1707mirran-9fcf05f0
-  - DS12-vmess-1042401-1935e966
-  - DS14-vless-snowflakecom-bd822305
+  - DS13-vmess-1042401-1935e966
   - AU-ss-686719999-f5bf49b7
   - DS-ss-17211138211-e2ec1dd6
   - HW-ss-931771159-3446fd18
@@ -31672,8 +31345,7 @@ proxy-groups:
   - DS7-vless-2176013454-f3c23304
   - DS9-vless-193163203170-824a3745
   - DS11-vless-17062194101-a59ef11f
-  - DS12-vless-4810223610-52d26805
-  - DS14-vless-104266109-91c3cc43
+  - DS13-vless-4810223610-52d26805
   - AU-ss-14220249109-0d285d00
   - DS-ss-16225161222-649dd396
   - HW-ss-38109228210-01eb25fc
@@ -31689,8 +31361,7 @@ proxy-groups:
   - DS7-vless-374922596-0e12cc10
   - DS9-vless-151242168155-e8011bcc
   - DS11-vless-1881911117-52efae01
-  - DS12-vmess-17267161144-436cf5b2
-  - DS14-vless-columbiaedu-8fd1ce98
+  - DS13-vmess-17267161144-436cf5b2
   - AU-vless-1788311452-e1ea156a
   - DS-ss-672207431-37083176
   - HW-ss-2025025336-bd6e8120
@@ -31706,8 +31377,7 @@ proxy-groups:
   - DS7-vless-4810216768-5ec36a99
   - DS9-vless-17267173191-b7ea4919
   - DS11-vless-451517954-c269f1ea
-  - DS12-vless-789156xyz-5bac8c36
-  - DS14-vless-1782020945-aaf5dceb
+  - DS13-vless-789156xyz-5bac8c36
   - AU-vless-10715825410-11c4edca
   - DS-ss-1671769231-c06a906d
   - HW-ss-9317711581-3fdad02a
@@ -31722,8 +31392,7 @@ proxy-groups:
   - DS6-vless-104187183-3237149c
   - DS7-vless-46869202-757942ad
   - DS9-vless-1546425238-6bfe63ea
-  - DS12-vless-1042171249-2bebf503
-  - DS14-vless-subedge111gxrentcloud-e0397c2d
+  - DS13-vless-1042171249-2bebf503
   - AU-vless-9211319416-b836d127
   - DS-vmess-2161221866-ccd5d072
   - HW-ss-820924525-53c4bc42
@@ -31738,8 +31407,7 @@ proxy-groups:
   - DS6-vless-10416149244-0ef7490c
   - DS7-vless-1951899712-3188562a
   - DS9-vless-kr5rlinkt7com-350fd676
-  - DS12-trojan-proxycsctvawtfagentcom-bc2019f9
-  - DS14-vless-1726415013-27956ef1
+  - DS13-trojan-proxycsctvawtfagentcom-bc2019f9
   - AU-vless-167886161-fa30ea8b
   - DS-ss-1351484213-6413a5f2
   - HW-ss-571312721-8abc568b
@@ -31754,8 +31422,7 @@ proxy-groups:
   - DS6-vless-188114963-f83a2297
   - DS7-vless-cdn6goonarscom-98f15aa9
   - DS9-vless-alsixsevennetwork-7dc7c7cd
-  - DS12-vless-8118093162-efb5ac3c
-  - DS14-vless-151101193242-e6a20906
+  - DS13-vless-8118093162-efb5ac3c
   - AU-vmess-17612619426-4ab21f22
   - DS-ss-1789321218-c2a44b72
   - HW-ss-167176487-4b56e663
@@ -31770,8 +31437,7 @@ proxy-groups:
   - DS6-vless-2322739227-91a96377
   - DS7-vless-48102254241-c935a9b6
   - DS9-vless-17264151254-ec4b966e
-  - DS12-vless-9585253199-dafa7fd1
-  - DS14-vless-15722192233-77064f26
+  - DS13-vless-9585253199-dafa7fd1
   - AU-vmess-1882085117-ed1cea8f
   - DS-vmess-3864138108-66e41b2e
   - HW-ss-10237156224-6a783a66
@@ -31786,8 +31452,7 @@ proxy-groups:
   - DS6-vless-19093247155-2e4e6edf
   - DS7-vless-35229169241-b4b99fb4
   - DS9-vless-17267143153-c119a314
-  - DS12-vless-joyfulleraltruistsquickc-5f10baf3
-  - DS14-vless-423264201-f075a65a
+  - DS13-vless-joyfulleraltruistsquickc-5f10baf3
   - AU-vmess-31597017-1ddc979f
   - DS-vmess-1931511606-98b455b3
   - HW-ss-38109228110-f81cbf34
@@ -31802,8 +31467,7 @@ proxy-groups:
   - DS6-vless-45130125160-b7ccb084
   - DS7-vless-22726140-030c152f
   - DS9-vless-1726718272-637fa8e9
-  - DS12-vless-91132190191-64b1045c
-  - DS14-vless-minimizeevennesscdnconte-815195cd
+  - DS13-vless-91132190191-64b1045c
   - AU-vmess-7911054186-605c28a5
   - DS-vless-38107226140-048fbe0e
   - HW-ss-64204147180-c9148039
@@ -31818,8 +31482,7 @@ proxy-groups:
   - DS6-trojan-104183247-88885343
   - DS7-vless-faridorodastilyraforgexi-257641d4
   - DS9-vless-17267190208-7826597c
-  - DS12-vless-18013114530-4945bd56
-  - DS14-vless-20721010316-a24c79eb
+  - DS13-vless-18013114530-4945bd56
   - AU-vmess-693323833-79c7cc7b
   - DS-vless-6722095205-1468f569
   - HW-ss-17299190111-2b1469f1
@@ -31834,8 +31497,7 @@ proxy-groups:
   - DS6-vless-1726721757-b6538117
   - DS7-vless-1660132251-54621007
   - DS9-vless-18824021398-d2084164
-  - DS12-vmess-1041886131-80384789
-  - DS14-vless-10417158113-811a40ad
+  - DS13-vmess-1041886131-80384789
   - AU-ss-389110077-efe4346b
   - DS-vmess-76910915-bd62ac55
   - HW-ss-178952249-00dd5a85
@@ -31850,8 +31512,7 @@ proxy-groups:
   - DS6-vless-18811499119-b69c75f1
   - DS7-vless-18825523675-1de788c1
   - DS9-vless-1933638222-c16d6639
-  - DS12-trojan-178105105182-718a6348
-  - DS14-vless-38109228106-cdb0e036
+  - DS13-trojan-178105105182-718a6348
   - AU-ss-1411645456-84e6d7a5
   - DS-vless-12915312250-944f0d17
   - HW-ss-82169154-ff1f6071
@@ -31866,8 +31527,7 @@ proxy-groups:
   - DS6-vless-172662135-3d1f2fc1
   - DS7-vless-57128159177-53275cfb
   - DS9-ss-951701347-c875425a
-  - DS12-vmess-3578243103-194d6c40
-  - DS14-vmess-95155131132-f5359198
+  - DS13-vmess-3578243103-194d6c40
   - AU-ss-87229489-d524afac
   - DS-ss-8210231194-8b40a858
   - HW-ss-821113059-7391e283
@@ -31882,8 +31542,7 @@ proxy-groups:
   - DS6-vless-1881149818-5118ded4
   - DS7-vless-196245153111-f434c5ee
   - DS9-vmess-planbmojcncomlinuxlhxin-b685a762
-  - DS12-vless-17264229116-83606c74
-  - DS14-vless-172660225-3667cb27
+  - DS13-vless-17264229116-83606c74
   - AU-ss-1281186132-fa1410fa
   - DS-ss-7911053234-29b6cc72
   - HW-ss-82169151-d18511de
@@ -31898,8 +31557,7 @@ proxy-groups:
   - DS6-vless-10416190131-00b4146e
   - DS7-vless-82224158-1962a4ad
   - DS9-vless-hk3rlinkt7com-53a208e3
-  - DS12-vless-1041819052-0e989cda
-  - DS14-vless-458147155-1050aec0
+  - DS13-vless-1041819052-0e989cda
   - AU-ss-sgsthoutlinegiizecom-e01191a5
   - DS-ss-4589173234-a752cc85
   - HW-ss-82161414-cacb42b3
@@ -31913,8 +31571,7 @@ proxy-groups:
   - DS6-vless-1726644166-2e211163
   - DS7-vless-7918270232-55a7f0f9
   - DS9-vless-jp5rlinkt7com-8a0e74da
-  - DS12-vless-14119321320-09d9691d
-  - DS14-vless-77238236239-1289e21d
+  - DS13-vless-14119321320-09d9691d
   - AU-ss-878317118-99d58990
   - DS-ss-2163688136-e8ed66e4
   - HW-ss-82169217-54b24e67
@@ -31928,8 +31585,7 @@ proxy-groups:
   - DS6-vless-1621591522-1aff4025
   - DS7-vless-51811712-3e687fbc
   - DS9-vless-hk2rlinkt7com-60053ed8
-  - DS12-vless-1041813229-dd6b80c5
-  - DS14-vless-8710665110-4eed3c13
+  - DS13-vless-1041813229-dd6b80c5
   - AU-ss-17225212827-2471128a
   - DS-ss-1852425114-f93c0f59
   - HW-ss-82166223-ea315005
@@ -31943,8 +31599,7 @@ proxy-groups:
   - DS6-vless-104189466-09da91b7
   - DS7-vless-9199168213-fb421ba7
   - DS9-vless-do2sg1xxx87544899xyz-a2a2c7ef
-  - DS12-vmess-104196016-464b3944
-  - DS14-vless-1511011242-3d1420f4
+  - DS13-vmess-104196016-464b3944
   - AU-ss-1882085118-2237b3ef
   - DS-ss-454319290-807e1ccf
   - HW-ss-82161494-027a604b
@@ -31958,7 +31613,7 @@ proxy-groups:
   - DS6-vless-9253191238-1dee6a6a
   - DS7-vless-51811712-c8a3ceef
   - DS9-ss-12146230137-fde7e32d
-  - DS12-vless-1041957218-cb586264
+  - DS13-vless-1041957218-cb586264
   - AU-ss-1678861111-c60f94f9
   - DS-ss-454319218-679812e6
   - HW-ss-821618167-daebdc42
@@ -31971,7 +31626,7 @@ proxy-groups:
   - DS6-vless-10416209187-b72744a4
   - DS7-vless-modionnewsyamu8lyraforge-010216a1
   - DS9-vless-18514727183-50a7879f
-  - DS12-vless-1041956112-15bca48a
+  - DS13-vless-1041956112-15bca48a
   - AU-ss-911241689-7f694ff1
   - DS-ss-15817349-f6b88f27
   - HW-ss-152233333-20328313
@@ -31984,7 +31639,7 @@ proxy-groups:
   - DS6-vless-188114972-c43eead8
   - DS7-vless-levikonl3087shopinggggir-264d556a
   - DS9-vless-rrrwindconnectpro-b2f8b86e
-  - DS12-vless-8912721861-7e86298f
+  - DS13-vless-8912721861-7e86298f
   - AU-ss-1788311490-7ebf1498
   - DS-ss-454319272-1f96a260
   - HW-ss-8216710-53e73b36
@@ -31997,7 +31652,7 @@ proxy-groups:
   - DS6-vless-1042675-b03a3c80
   - DS7-vless-xray2directmci1fscefrees-a90d964b
   - DS9-vless-familybucketzjsh10kfc520-fb316f7f
-  - DS12-vmess-1726784174-94016e84
+  - DS13-vmess-1726784174-94016e84
   - AU-ss-1581731429-a01fc862
   - DS-ss-1581734209-46ad04a3
   - HW-ss-8216942-b51cbfe4
@@ -32010,7 +31665,7 @@ proxy-groups:
   - DS6-vless-1042419620-290e0cc2
   - DS7-vless-10715825410-99f85a77
   - DS9-vless-1546425238-02a4db7e
-  - DS12-vless-185250180103-d334132f
+  - DS13-vless-185250180103-d334132f
   - AU-ss-185204929-78abae19
   - DS-ss-17612619218-2b60f1d0
   - HW-ss-19329139198-8c0c7e0b
@@ -32023,7 +31678,7 @@ proxy-groups:
   - DS6-vless-104198815-ff29c91a
   - DS7-vless-3156214236-3c6fe473
   - DS9-vless-14813518446-05980cfa
-  - DS12-vless-17267208235-9c5b088f
+  - DS13-vless-17267208235-9c5b088f
   - AU-ss-454320690-b2df98ba
   - DS-ss-1761261929-31dfe8bd
   - HW-ss-178925836-3ce1924d
@@ -32036,7 +31691,7 @@ proxy-groups:
   - DS6-vless-10419178127-9e7f4100
   - DS7-vless-8432186112-7e5f75af
   - DS9-vless-17267153109-1e5e9c8a
-  - DS12-trojan-1712211464-d8002624
+  - DS13-trojan-1712211464-d8002624
   - AU-ss-17883114108-9b9cb90b
   - DS-ss-454320672-14747670
   - HW-ss-1233138177-97c8f1fe
@@ -32049,7 +31704,7 @@ proxy-groups:
   - DS6-vless-17267223232-24a154e5
   - DS7-vless-1932321599-ec862659
   - DS9-vless-1726717982-ff83ed0d
-  - DS12-vless-18755160194-274fd12e
+  - DS13-vless-18755160194-274fd12e
   - AU-ss-824714818-d4f12dab
   - DS-ss-2163688149-043282cf
   - HW-ss-823831203-2c1e81e9
@@ -32062,7 +31717,7 @@ proxy-groups:
   - DS6-vless-1621591522-ddfa5ed9
   - DS7-vless-2075613751-01f08862
   - DS9-vless-17267130171-7a1c4124
-  - DS12-vless-18824551173-5df29b12
+  - DS13-vless-18824551173-5df29b12
   - AU-ss-76910945-454c1811
   - DS-ss-5033963-d8bf5622
   - HW-ss-1581731349-731febd7
@@ -32074,7 +31729,7 @@ proxy-groups:
   - DS6-vless-1041821239-96a518c0
   - DS7-vless-185238191171-c48faa9f
   - DS9-vless-17267206230-1bcb5c0d
-  - DS12-vless-1042134106-9fef679c
+  - DS13-vless-1042134106-9fef679c
   - AU-ss-454320627-010aed96
   - DS-vless-15810128101-bf5a4eb2
   - HW-ss-15817319718-10564944
@@ -32086,7 +31741,7 @@ proxy-groups:
   - DS6-vless-188114962-355cabd0
   - DS7-vless-317624659-50cd3080
   - DS9-vless-1927127237-f83638c3
-  - DS12-trojan-17267155224-b84c55a8
+  - DS13-trojan-17267155224-b84c55a8
   - AU-ss-15204106167-b9eb4c6f
   - DS-ss-17612619436-02942e30
   - HW-ss-823831216-a2ea0f77
@@ -32098,7 +31753,7 @@ proxy-groups:
   - DS6-vless-1041947175-582d3fab
   - DS7-vless-montifgsfddfsdfslyraforg-594092b3
   - DS9-vless-18136229212-0afaced6
-  - DS12-vless-188114980-d8dfda85
+  - DS13-vless-188114980-d8dfda85
   - AU-ss-13964165217-50c0cccb
   - DS-ss-4543206135-f212b112
   - HW-ss-20250253101-a2675f77
@@ -32110,7 +31765,7 @@ proxy-groups:
   - DS6-vless-104206188-0ce9c20d
   - DS7-vless-47253226114-fed72edd
   - DS9-vless-193363817-27435d40
-  - DS12-vless-83166235220-d6c36a65
+  - DS13-vless-83166235220-d6c36a65
   - AU-ss-454319254-5bfeb431
   - DS-ss-454320645-b233c906
   - HW-ss-21721721236-7ad38263
@@ -32121,7 +31776,7 @@ proxy-groups:
   - DS5-vmess-8215362107-2b4be6b3
   - DS6-vless-104214034-79e53e63
   - DS7-vless-19424246101-7828fec5
-  - DS12-vless-178250242202-a64ff24e
+  - DS13-vless-178250242202-a64ff24e
   - AU-ss-167886161-c0d86421
   - DS-ss-173244566-0e773f75
   - HW-ss-14971666-908d3d17
@@ -32131,7 +31786,7 @@ proxy-groups:
   - DS3-vless-4519410145-b4f5202f
   - DS5-vmess-173232182107-c5db7078
   - DS6-vless-1726415223-43c53668
-  - DS12-vless-1474510845-ca081895
+  - DS13-vless-1474510845-ca081895
   - AU-ss-149102225244-e7906808
   - DS-vless-232383672-0c47492e
   - HW-ss-38109228162-889b519d
@@ -32141,7 +31796,7 @@ proxy-groups:
   - DS3-vless-389982154-e8a9edf0
   - DS5-vmess-87822066-2af6e63c
   - DS6-vless-198626299-4452a347
-  - DS12-vless-ghostsspasmquickcdnnet-7583dc75
+  - DS13-vless-ghostsspasmquickcdnnet-7583dc75
   - AU-ss-66163114246-6400618c
   - DS-ss-9521520118-a2c121e6
   - HW-ss-167176427-d9914ecc
@@ -32151,7 +31806,7 @@ proxy-groups:
   - DS3-vless-pqh29v4globalfymaincom-d0134384
   - DS5-vmess-1512413615-d21b9a84
   - DS6-vless-188114980-38294b6a
-  - DS12-vless-7817255-36147804
+  - DS13-vless-7817255-36147804
   - AU-ss-21711914320-731076ae
   - DS-vmess-1581734208-99c2e1c5
   - HW-ss-8215323363-52dc6c08
@@ -32161,7 +31816,7 @@ proxy-groups:
   - DS3-vless-swedenafteraventuraspace-a97190fa
   - DS5-ss-17299190137-b5c15765
   - DS6-vless-1621593620-addfc1cd
-  - DS12-vless-176127955-a0f253bc
+  - DS13-vless-176127955-a0f253bc
   - AU-ss-173232182108-95e60ebd
   - DS-vless-1984420164-902ac0c7
   - HW-ss-20250253119-8b1f9441
@@ -32171,7 +31826,7 @@ proxy-groups:
   - DS3-vless-2176068196-6fb958c0
   - DS5-vmess-178932318-8982f231
   - DS6-vless-188114980-64fad4ff
-  - DS12-vless-4592438-40261855
+  - DS13-vless-4592438-40261855
   - AU-ss-791105342-32c6e723
   - DS-ss-4543206153-64f9feb5
   - HW-ss-9317711563-aff9e455
@@ -32181,7 +31836,7 @@ proxy-groups:
   - DS3-ss-4624698155-8cd50dd3
   - DS5-ss-19329139235-2984232e
   - DS6-vless-18811498224-b495405e
-  - DS12-vless-10424242168-4d9b47d1
+  - DS13-vless-10424242168-4d9b47d1
   - AU-ss-14988103207-206aacf0
   - DS-ss-1081819202-2fcd8304
   - HW-ss-1789421318-0900af0d
@@ -32191,7 +31846,7 @@ proxy-groups:
   - DS3-ss-547632111-019555a8
   - DS5-vmess-67220953-1926300c
   - DS6-vless-104201252-d2a924ae
-  - DS12-vmess-1042101-b3640250
+  - DS13-vmess-1042101-b3640250
   - AU-ss-9112416818-d0303f24
   - DS-vless-1081811435-9582f31b
   - HW-ss-9517710935-22ba929c
@@ -32201,7 +31856,7 @@ proxy-groups:
   - DS3-vless-38180204189-30f85391
   - DS5-vmess-17893212231-fa4bf62d
   - DS6-vless-19093247155-67fda34b
-  - DS12-vmess-188114963-d0a9a6f6
+  - DS13-vmess-188114963-d0a9a6f6
   - AU-ss-4543206171-4df3f4a2
   - DS-vmess-5033935-160c23fd
   - HW-ss-1512478863-9cdfe392
@@ -34930,11 +34585,11 @@ proxy-groups:
   - V2-ss-216106182139-d597ae9e
   - DS11-trojan-f01fzvip1com-c865ff43
   - V2-vmess-911343519-bc1af33d
-  - DS12-vless-104183586-ec17e498
+  - DS12-trojan-uk03allhubbinfo-76e158cc
   - V2-vless-43170895-d2f56c60
-  - DS13-vless-188164248110-4156907d
+  - DS13-vless-104183586-ec17e498
   - V2-vmess-15124421360-61b1dfb6
-  - DS14-vless-8220219254-163c5486
+  - DS14-vless-188164248110-4156907d
   - V2-vmess-15124421342-df5d993c
   - AU-ss-3864138121-31a0d47a
   - V2-ss-14015019942-c4b0e9b6
@@ -34957,9 +34612,9 @@ proxy-groups:
   - DS8-vless-1952119843-6fc65109
   - DS9-ss-12146230138-43e78ae2
   - DS11-trojan-f01fzvip1com-a61d2a11
-  - DS12-vless-saassinfan-b4a17954
-  - DS13-vless-14431179112-28f3644b
-  - DS14-vless-10321244171-de1e8f0a
+  - DS12-ss-10318615470-9934fcc6
+  - DS13-vless-saassinfan-b4a17954
+  - DS14-vless-14431179112-28f3644b
   - AU-vless-1551171417-14cdcd9f
   - SD-ss-a3f5364904830cuivertir-2d7d376b
   - DS-ss-17225212836-56b549dd
@@ -34977,9 +34632,9 @@ proxy-groups:
   - DS8-vless-178925834-6e2d9b34
   - DS9-ss-35182226121-08ea1877
   - DS11-vless-1314151162-24e436b5
-  - DS12-vless-19122339205-123a09aa
-  - DS13-vless-10412916525-e1acabce
-  - DS14-vless-188114961-38ca4e9e
+  - DS12-ss-6210020548-e0de9f09
+  - DS13-vless-19122339205-123a09aa
+  - DS14-vless-10412916525-e1acabce
   - AU-vless-791105318-da682e13
   - SD-vless-94228173228-566bd4e0
   - DS-ss-173232182171-6caccdfc

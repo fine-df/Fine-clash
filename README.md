@@ -10,11 +10,18 @@ https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml
 
 https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml
 
+**iOS（Shadowrocket）专用轻量地址**：与主订阅同源同规则，仅代理总数封顶
+680（实测 681 节点时 iOS 可正常更新；数千节点会卡在“更新中”）。PC / 路由器
+继续用上面的全量地址，不受影响。
+
+https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash_ios.yaml
+
 ## 系统结构
 
 - `build_final.py` — 订阅生成器：拉源 → 校验清洗 → 中国侧健康排序 → 补源
-  → 并入 V2 候选 → mihomo -t 隔离坏节点 → 写 `live_clash.yaml`。
-  任何环节失败保留上一份订阅（fail-closed）。
+  → 并入 V2 候选 → mihomo -t 隔离坏节点 → 写 `live_clash.yaml`（全量）与
+  `live_clash_ios.yaml`（iOS 轻量，节点数 ≤ 680）。任何环节失败保留上一份
+  订阅（fail-closed）。
 - `v2_pool.py` + `.github/workflows/v2-pool.yml` — 5 条 V2Ray 订阅的格式
   转换 / 严格去重 / 同 IP 限额，产出 `v2_pool.yaml`；由 `build_final.py`
   只读并入 AUTO 前部与 Fine 全量池，仍是同一条唯一链接。
@@ -34,6 +41,8 @@ https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.
 - 平面 `proxies:` 列表，无 `proxy-providers`、无 `GEOSITE`，节点名纯 ASCII。
 - 组：`Fine`（AUTO + DIRECT + 全量节点，默认 AUTO）+ `AUTO`（隐藏
   url-test，上限 96 —— Shadowrocket 蜂窝更新兼容）。
+- 总量：全量订阅不封顶（PC / 路由器）；iOS 轻量订阅代理总数上限 680
+  （`IOS_MAX_NODES`，防 Shadowrocket 更新转圈），规则 / DNS / 组结构完全一致。
 - 类型白名单 vmess/vless/trojan/ss，字段白名单清洗；Reality 只保留
   public-key。
 - 分流：WPS / 小米 / 微信 / 局域网 / 国内域名直连；YouTube / Play /

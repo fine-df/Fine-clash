@@ -39,6 +39,7 @@ from pathlib import Path
 import yaml
 
 OUT = Path("live_clash.yaml")
+OUT_IOS = Path("live_clash_ios.yaml")
 UA = "Fine-clash-builder/1.0 (+https://github.com/fine-df/Fine-clash)"
 
 # ---------------------------------------------------------------------------
@@ -112,6 +113,10 @@ MAX_DISCOVERED_SOURCES = 12
 SOURCE_HEALTH_MAX_AGE_MINUTES = 10
 SAMPLE_NODES_PER_TIER = 20  # 每源每层进入 AUTO 头部的均匀抽样数
 MAX_AUTOTEST_NODES = 96     # AUTO 组上限（Shadowrocket 兼容）
+# iOS 轻量订阅的代理总数上限。2026-11-25 实测 681 节点时 Shadowrocket 更新正常，
+# 之后节点膨胀到数千即在蜂窝/WiFi 双双卡在“更新中”；留 1 个余量，其余结构与
+# 主订阅完全一致。PC / 路由器的全量订阅 live_clash.yaml 不受此上限影响。
+IOS_MAX_NODES = 680
 # AUTO url-test 探测目标。发布侧不做瞬时可达性准入：CI 在美区测不出
 # 中国侧可用性，按瞬时结果砍节点会把订阅塌缩成个位数。
 HEALTH_URL = "https://www.google.com/generate_204"
@@ -816,6 +821,11 @@ def build_proxy_groups(flat_names):
     ]
 
 
+def ios_subset(flat_nodes, limit=IOS_MAX_NODES):
+    """iOS 轻量订阅的节点子集：按健康优先序取前 limit 个，AUTO 仍取前 96。"""
+    return list(flat_nodes[:limit])
+
+
 def build_config(flat_nodes):
     flat_names = [n["name"] for n in flat_nodes]
     rules = (LOCAL_IOT_DIRECT + WPS_DIRECT + PRIVATE_DIRECT
@@ -935,21 +945,29 @@ def main():
     config = build_config(flat)
     dumped = yaml.safe_dump(config, allow_unicode=True, sort_keys=False,
                             default_flow_style=False)
+    ios_nodes = ios_subset(flat)
+    if len(ios_nodes) == len(flat):
+        ios_dumped = dumped
+    else:
+        ios_dumped = yaml.safe_dump(build_config(ios_nodes), allow_unicode=True,
+                                    sort_keys=False, default_flow_style=False)
     now_version = int(datetime.now(timezone.utc).strftime("%Y%m%d%H%M%S"))
     previous_version = 0
-    if OUT.is_file():
-        m = re.match(r"^#.*?fine-clash-version:(\d+).*?\n",
-                     OUT.read_text(encoding="utf-8"))
-        if m:
-            previous_version = int(m.group(1))
+    for path in (OUT, OUT_IOS):
+        if path.is_file():
+            m = re.match(r"^#.*?fine-clash-version:(\d+).*?\n",
+                         path.read_text(encoding="utf-8"))
+            if m:
+                previous_version = max(previous_version, int(m.group(1)))
     version = str(max(now_version, previous_version + 1))
     header = (f"# fine-clash-unified-v4 | fine-clash-version:{version} | "
               f"Fine=free-live-pool | CN->DIRECT | MATCH->Fine | "
               f"schedule-refresh:true | client-urltest:true\n")
     atomic_write_text(OUT, header + dumped)
+    atomic_write_text(OUT_IOS, header + ios_dumped)
     save_discovered_sources(_LAST_DISCOVERED)
     print(f"written {OUT}: flat={len(config['proxies'])} nodes; "
-          f"rules={len(config['rules'])}")
+          f"rules={len(config['rules'])}; {OUT_IOS}: {len(ios_nodes)} nodes")
 
 
 if __name__ == "__main__":

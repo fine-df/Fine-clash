@@ -113,6 +113,9 @@ jobs:
             exit 1
           fi
           mihomo -t -f live_clash.yaml
+          test -s live_clash_ios.yaml
+          grep -q 'fine-clash-version:[0-9][0-9]*' live_clash_ios.yaml
+          mihomo -t -f live_clash_ios.yaml
 
       - name: Publish
         id: publish
@@ -122,7 +125,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+fine-df@users.noreply.github.com'
           # CI 只读健康快照；只发布订阅文件本身。
-          git add live_clash.yaml discovered_sources.json
+          git add live_clash.yaml live_clash_ios.yaml discovered_sources.json
           if ! git diff --cached --quiet; then
             git commit -m 'chore: publish Fine-only subscription'
             git push origin HEAD:main
@@ -167,13 +170,16 @@ jobs:
           stable_url='https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
           exact_url="https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@${RELEASE_TAG}/live_clash.yaml"
           raw_url='https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash.yaml'
+          ios_stable_url='https://cdn.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash_ios.yaml'
+          ios_raw_url='https://raw.githubusercontent.com/fine-df/Fine-clash/refs/heads/main/live_clash_ios.yaml'
           purge_url='https://purge.jsdelivr.net/gh/fine-df/Fine-clash@1/live_clash.yaml'
           echo "Expected version: ${EXPECTED_VERSION} (tag ${RELEASE_TAG})"
 
-          # 硬闸：raw 是发布真源，必须等于期望版本；不等说明 publish 未生效。
+          # 硬闸：raw 是发布真源，全量与 iOS 轻量订阅都必须等于期望版本。
           raw_version="$(curl -fsSL --max-time 25 "$raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p')"
-          echo "raw=$raw_version expected=$EXPECTED_VERSION"
-          if [ "$raw_version" != "$EXPECTED_VERSION" ]; then
+          ios_raw_version="$(curl -fsSL --max-time 25 "$ios_raw_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p')"
+          echo "raw=$raw_version ios_raw=$ios_raw_version expected=$EXPECTED_VERSION"
+          if [ "$raw_version" != "$EXPECTED_VERSION" ] || [ "$ios_raw_version" != "$EXPECTED_VERSION" ]; then
             echo "Raw source does not serve the expected version; publication failed."
             exit 1
           fi
@@ -184,9 +190,10 @@ jobs:
           for attempt in $(seq 1 5); do
             stable_version="$(curl -fsSL --max-time 25 "$stable_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
             exact_version="$(curl -fsSL --max-time 25 "$exact_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
-            echo "attempt=$attempt stable=$stable_version exact=$exact_version expected=$EXPECTED_VERSION"
-            if [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ]; then
-              echo "CDN warm: both @1 and @${RELEASE_TAG} serve the expected version."
+            ios_stable_version="$(curl -fsSL --max-time 25 "$ios_stable_url" | sed -n '1s/.*fine-clash-version:\([0-9][0-9]*\).*/\1/p' || true)"
+            echo "attempt=$attempt stable=$stable_version exact=$exact_version ios_stable=$ios_stable_version expected=$EXPECTED_VERSION"
+            if [ "$stable_version" = "$EXPECTED_VERSION" ] && [ "$exact_version" = "$EXPECTED_VERSION" ] && [ "$ios_stable_version" = "$EXPECTED_VERSION" ]; then
+              echo "CDN warm: @1/@ios/@${RELEASE_TAG} serve the expected version."
               exit 0
             fi
             if [ "$attempt" -lt 5 ]; then
